@@ -24,7 +24,7 @@ def test_to_regular_extends_grid_to_requested_end():
     assert regular.iloc[0] == 3.0 and regular.iloc[1:].isna().all()
 
 
-def test_fill_gaps_interpolates_short_and_uses_profile_for_long():
+def test_fill_gaps_uses_only_historical_slots():
     index = pd.date_range("2026-11-02 00:00", periods=96 * 14, freq="15min", tz=TZ)
     series = pd.Series(np.tile(np.arange(96, dtype=float), 14), index=index)
     series.iloc[100:102] = np.nan  # короткий пропуск
@@ -49,3 +49,15 @@ def test_prepare_drops_leading_gap_and_returns_complete_series():
     data = prepare(counts, 15, TZ)
     assert len(data) == 9 and not np.isnan(data.y).any()
     assert prepare(pd.Series(dtype=float), 15, TZ).y.size == 0
+
+
+
+def test_gap_cannot_reveal_future_or_turn_into_a_target():
+    counts = pd.Series([2, 4, 100], index=pd.to_datetime([
+        "2026-01-01 10:00", "2026-01-01 10:15", "2026-01-01 10:45",
+    ]))
+    data = prepare(counts, 15, TZ)
+    assert data.y[2] == 4
+    assert np.isnan(data.facts(np.array([2]))[0])
+    counts.iloc[-1] = 900
+    assert np.array_equal(data.y[:3], prepare(counts, 15, TZ).y[:3])

@@ -23,8 +23,13 @@
     </div>
     <span class="note" id="model" style="color:var(--sage)"></span>
   </div>
+  <div class="visit" id="visit" hidden>
+    <label for="visit-time">Время визита</label>
+    <select id="visit-time"></select>
+    <div id="visit-result" aria-live="polite"></div>
+  </div>
   <div class="chart"><canvas id="timeline" aria-label="График наблюдений и прогноза"></canvas></div>
-  <p class="empty" id="no-forecast" hidden>Прогноза пока нет. Накопите историю хотя бы за 10 суток и обучите модели на странице «Модели».</p>
+  <p class="empty" id="no-forecast" hidden>Нет прогноза на сегодня. Проверьте свежесть данных и наличие модели. Для обучения нужно от 10 суток истории.</p>
 </section>
 
 <section class="block" aria-labelledby="week-title">

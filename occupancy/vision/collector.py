@@ -14,6 +14,7 @@ from ..config import Settings
 from ..db import session_scope
 from ..demo import live_count
 from ..models import Observation, Setting, Zone
+from ..store import check_collector_source
 from ..timeutil import floor_minute, utcnow
 from .zones import ZoneRect, count_by_zone
 
@@ -238,17 +239,23 @@ class CollectorManager:
         self.settings = settings
         self.collector: Optional[BaseCollector] = None
         self._lock = threading.Lock()
+        self.startup_mode: Optional[str] = None
+        self.startup_url: Optional[str] = None
 
     def config(self) -> dict:
+        if self.startup_url is not None:
+            return {"mode": self.startup_mode or self.settings.source, "url": self.startup_url}
         with session_scope() as session:
             stored = session.get(Setting, "source")
             if stored is not None and stored.value.get("mode") in ("off", "demo", "video"):
-                return {"mode": stored.value["mode"], "url": stored.value.get("url") or self.settings.video_url}
-        return {"mode": self.settings.source, "url": self.settings.video_url}
+                return {"mode": self.startup_mode or stored.value["mode"], "url": stored.value.get("url") or self.settings.video_url}
+        return {"mode": self.startup_mode or self.settings.source, "url": self.settings.video_url}
 
     def set_config(self, mode: str, url: Optional[str]) -> dict:
         if mode not in ("off", "demo", "video"):
             raise ValueError("Режим должен быть off, demo или video")
+        check_collector_source(mode)
+        self.startup_mode = self.startup_url = None
         with session_scope() as session:
             stored = session.get(Setting, "source")
             value = {"mode": mode, "url": (url or "").strip() or self.settings.video_url}
@@ -264,6 +271,7 @@ class CollectorManager:
             if self.collector is not None and self.collector.is_alive():
                 return
             config = self.config()
+            check_collector_source(config["mode"])
             if config["mode"] == "demo":
                 self.collector = DemoCollector(self.settings)
             elif config["mode"] == "video":

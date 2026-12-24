@@ -2,6 +2,7 @@ from datetime import datetime
 from types import SimpleNamespace
 
 import pandas as pd
+import pytest
 from sqlalchemy import func, select
 
 from occupancy.datasets import import_gym
@@ -49,3 +50,13 @@ def test_import_gym_csv(env, tmp_path):
         rows = session.scalars(select(Observation).where(Observation.zone_id == zone.id)).all()
     assert zone.capacity == info["capacity"] and len(rows) == 4
     assert {row.source for row in rows} == {"import"}
+
+
+
+def test_bulk_import_cannot_erase_video(env, zones):
+    frame = pd.DataFrame({"ts": [datetime(2026, 1, 1)], "zone_id": [zones[0].id], "count": [7]})
+    insert_observations(frame, "video")
+    with pytest.raises(ValueError):
+        insert_observations(frame.assign(count=0), "demo")
+    with session_scope() as session:
+        assert session.scalar(select(Observation.count)) == 7

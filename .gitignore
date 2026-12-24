@@ -21,3 +21,6 @@ data/datasets/
 *.pt
 *.onnx
 runs/
+data/*.db-wal
+data/*.db-shm
+data/yolo/

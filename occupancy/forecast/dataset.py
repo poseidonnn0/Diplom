@@ -23,13 +23,20 @@ class SeriesData:
     dow: np.ndarray
     spd: int
     index: Optional[pd.DatetimeIndex] = None
+    observed: Optional[np.ndarray] = None  # False, если для входных признаков заполняли пропуск
+
+    def facts(self, indices: np.ndarray) -> np.ndarray:
+        if self.observed is None:
+            return self.y[indices]
+        return np.where(self.observed[indices], self.y[indices], np.nan)
 
     def __len__(self) -> int:
         return len(self.y)
 
     def head(self, n: int) -> "SeriesData":
         index = self.index[:n] if self.index is not None else None
-        return SeriesData(self.y[:n], self.slot[:n], self.dow[:n], self.spd, index)
+        return SeriesData(self.y[:n], self.slot[:n], self.dow[:n], self.spd, index,
+                          self.observed[:n] if self.observed is not None else None)
 
     def target_calendar(self, origins: np.ndarray, horizons: np.ndarray):
         """Шаг суток и день недели для моментов origin + h (матрицы origins x horizons)."""
@@ -65,22 +72,19 @@ def to_regular(
     return regular
 
 
-def fill_gaps(series: pd.Series, spd: int, short_limit: int = 4) -> pd.Series:
-    """Заполнить пропуски: короткие линейно, длинные типовым значением для этого дня и времени."""
-    if series.empty:
+def fill_gaps(series: pd.Series, spd: int) -> pd.Series:
+    """Только прошлое: среднее в этот день недели и слот, затем в этот слот, затем последний замер."""
+    if not series.isna().any():
         return series
-    missing = series.isna()
-    run = (missing != missing.shift()).cumsum()
-    short = missing & (missing.groupby(run).transform("sum") <= short_limit)
-    # линейно заполняются только пропуски целиком не длиннее short_limit шагов
-    filled = series.where(~short, series.interpolate(limit_area="inside"))
-    if filled.isna().any():
-        slot = (filled.index.hour * 60 + filled.index.minute) * spd // (24 * 60)
-        keys = pd.DataFrame({"dow": filled.index.weekday, "slot": slot, "y": filled.to_numpy()}, index=filled.index)
-        by_dow_slot = keys.groupby(["dow", "slot"])["y"].transform("mean")
-        by_slot = keys.groupby("slot")["y"].transform("mean")
-        filled = filled.fillna(by_dow_slot).fillna(by_slot).fillna(0.0)
-    return filled
+    slot = (series.index.hour * 60 + series.index.minute) * spd // (24 * 60)
+
+    def previous_mean(keys):
+        sums = series.fillna(0).groupby(keys).cumsum()
+        counts = series.notna().astype(int).groupby(keys).cumsum()
+        return sums / counts.replace(0, np.nan)
+
+    return (series.fillna(previous_mean([series.index.weekday, slot]))
+            .fillna(previous_mean(slot)).ffill().fillna(0.0))
 
 
 def make_data(series: pd.Series, freq_minutes: int) -> SeriesData:
@@ -105,4 +109,6 @@ def prepare(counts: pd.Series, freq_minutes: int, tz: str, end: Optional[pd.Time
         return SeriesData(np.array([]), np.array([], dtype=int), np.array([], dtype=int), spd)
     first = regular.first_valid_index()
     regular = regular[first:]
-    return make_data(fill_gaps(regular, spd), freq_minutes)
+    data = make_data(fill_gaps(regular, spd), freq_minutes)
+    data.observed = regular.notna().to_numpy()
+    return data

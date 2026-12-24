@@ -18,7 +18,7 @@ from ..models import Forecast, ModelRun, Zone
 from ..store import load_counts
 from ..timeutil import floor_to, utcnow
 from .dataset import SeriesData, prepare
-from .evaluate import BacktestResult, HorizonIntervals, backtest
+from .evaluate import BacktestResult, backtest
 from .models import candidates, model_titles
 
 log = logging.getLogger("occupancy.forecast")
@@ -46,14 +46,20 @@ def summarize(results: Dict[str, BacktestResult]) -> Dict[str, object]:
     """Свести метрики одной модели по зонам в общую строку отчёта."""
     per_zone = {zone: result.metrics for zone, result in results.items()}
     labels = list(next(iter(per_zone.values()))["by_horizon"].keys())
+    wapes = [m["wape"] for m in per_zone.values() if m["wape"] is not None]
     summary: Dict[str, object] = {
         "mae": _mean(m["mae"] for m in per_zone.values()),
         "rmse": _mean(m["rmse"] for m in per_zone.values()),
-        "wape": _mean(m["wape"] for m in per_zone.values()),
+        "wape": _mean(wapes) if wapes else None,
+        "selection_mae": _mean(m["selection_mae"] for m in per_zone.values()),
+        "pairs": sum(m["pairs"] for m in per_zone.values()),
         "bias": _mean(m["bias"] for m in per_zone.values()),
         "by_horizon": {label: _mean(m["by_horizon"][label] for m in per_zone.values()) for label in labels},
         "origins": int(sum(m["origins"] for m in per_zone.values())),
-        "zones": {zone: {"mae": m["mae"], "rmse": m["rmse"]} for zone, m in per_zone.items()},
+        "zones": {
+            zone: {k: m[k] for k in ("mae", "rmse", "selection_mae", "block_steps", "pairs")}
+            for zone, m in per_zone.items()
+        },
     }
     covered = [m["coverage"] for m in per_zone.values() if "coverage" in m]
     if covered:
@@ -91,7 +97,7 @@ def train(
 
     results: Dict[str, Dict[int, BacktestResult]] = {name: {} for name in registry}
     for zone_id, (zone_name, data) in series.items():
-        test_steps = max(min(settings.backtest_days * spd, len(data) // 3), horizon + spd)
+        test_steps = max(min(settings.backtest_days * spd, len(data) // 5), horizon + spd)
         for name, factory in registry.items():
             result = backtest(factory(), data, horizon, test_steps, coverage=settings.interval_coverage)
             results[name][zone_id] = result
@@ -106,17 +112,17 @@ def train(
     for metrics in summary.values():
         if baseline:
             metrics["skill"] = 1.0 - metrics["mae"] / baseline  # доля ошибки, снятая относительно наивной модели
-    best = min(summary, key=lambda name: summary[name]["mae"])
-    report(f"Лучшая модель: {model_titles()[best]}")
+    best = min(summary, key=lambda name: summary[name]["selection_mae"])
+    report(f"Выбрана по MAE на валидации: {model_titles()[best]}")
 
     packs = {}
     for zone_id, (_, data) in series.items():
         model = registry[best]().fit(data)
-        intervals = HorizonIntervals(settings.interval_coverage).fit(results[best][zone_id].abs_errors)
+        intervals = results[best][zone_id].intervals
         packs[zone_id] = {"model": model, "intervals": intervals}
 
     created = utcnow()
-    batch = created.strftime("%Y%m%d-%H%M%S")
+    batch = created.strftime("%Y%m%d-%H%M%S-%f")
     settings.artifacts_dir.mkdir(parents=True, exist_ok=True)
     artifact_path = settings.artifacts_dir / f"{batch}-{best}.joblib"
     joblib.dump(
@@ -167,10 +173,11 @@ def refresh_forecasts(settings: Optional[Settings] = None, now: Optional[datetim
             return 0
         horizon = min(horizon, artifact["horizon_steps"])
         for zone_id, pack in artifact["zones"].items():
-            if session.get(Zone, zone_id) is None:
+            zone = session.get(Zone, zone_id)
+            if zone is None or not zone.active:
                 continue
             data = zone_series(session, zone_id, settings, end=end, lookback_days=LOOKBACK_DAYS)
-            if len(data) < 2 * spd:
+            if len(data) < 2 * spd or not data.observed[-max(1, 60 // freq):].any():
                 continue
             yhat = np.maximum(pack["model"].predict(data, len(data) - 1, horizon), 0.0)
             lo, hi = pack["intervals"].apply(yhat)

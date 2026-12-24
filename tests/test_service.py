@@ -18,8 +18,8 @@ def test_train_picks_best_model_and_builds_forecast(env, zones, seeded):
     result = service.train(env, include_neural=False, only=["seasonal_naive", "weekly_profile", "gradient_boosting"])
     assert result["best"] in result["metrics"]
     assert Path(result["artifact"]).exists()
-    best_mae = result["metrics"][result["best"]]["mae"]
-    assert all(best_mae <= metrics["mae"] for metrics in result["metrics"].values())
+    best_mae = result["metrics"][result["best"]]["selection_mae"]
+    assert all(best_mae <= metrics["selection_mae"] for metrics in result["metrics"].values())
     assert result["metrics"]["seasonal_naive"]["skill"] == pytest.approx(0.0)
 
     with session_scope() as session:
@@ -58,3 +58,9 @@ def test_new_training_replaces_active_model(env, zones, seeded):
     with session_scope() as session:
         active = session.scalars(select(ModelRun).where(ModelRun.active.is_(True))).all()
     assert [run.name for run in active] == ["weekly_profile"]
+
+
+
+def test_outdated_measurements_do_not_create_new_forecasts(env, seeded):
+    service.train(env, include_neural=False, only=["weekly_profile"])
+    assert service.refresh_forecasts(env, now=seeded + timedelta(hours=2)) == 0

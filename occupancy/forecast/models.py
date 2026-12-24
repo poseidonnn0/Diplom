@@ -19,8 +19,10 @@ def weekly_profile(data: SeriesData) -> np.ndarray:
     """Среднее значение для каждого дня недели и шага суток: матрица 7 x spd."""
     sums = np.zeros((7, data.spd))
     hits = np.zeros((7, data.spd))
-    np.add.at(sums, (data.dow, data.slot), data.y)
-    np.add.at(hits, (data.dow, data.slot), 1)
+    valid = data.observed if data.observed is not None else slice(None)
+    indices = (data.dow[valid], data.slot[valid])
+    np.add.at(sums, indices, data.y[valid])
+    np.add.at(hits, indices, 1)
     slot_mean = sums.sum(axis=0) / np.maximum(hits.sum(axis=0), 1)
     return np.where(hits > 0, sums / np.maximum(hits, 1), slot_mean[None, :])
 
@@ -166,9 +168,13 @@ class GradientBoosting(Forecaster):
         horizons = np.array([h for h in TRAIN_HORIZONS if h < len(data) - 8])
         origins = np.arange(4, len(data) - int(horizons.max()))
         features = self._features(data, origins, horizons)
-        target = data.y[origins[:, None] + horizons[None, :]].reshape(-1)
+        target = data.facts(origins[:, None] + horizons[None, :]).reshape(-1)
+        valid = np.isfinite(target)
+        if not valid.any():
+            raise ValueError("Нет измерений для обучения бустинга")
+        target, features = target[valid], features[valid]
         self.model = HistGradientBoostingRegressor(
-            loss="poisson",
+            loss="poisson" if np.any(target > 0) else "squared_error",
             max_iter=self.max_iter,
             learning_rate=self.learning_rate,
             max_leaf_nodes=31,
@@ -215,10 +221,10 @@ class HorizonBlend(Forecaster):
             inner = data.head(split)
             profile, boosting = WeeklyProfile().fit(inner), GradientBoosting().fit(inner)
             origins = np.arange(split - 1, len(data) - horizon, self.stride)
-            actual = data.y[origins[:, None] + np.arange(1, horizon + 1)[None, :]]
+            actual = data.facts(origins[:, None] + np.arange(1, horizon + 1)[None, :])
             p = profile.predict_many(data, origins, horizon)
             g = boosting.predict_many(data, origins, horizon)
-            errors = np.stack([np.mean(np.abs(w * g + (1 - w) * p - actual), axis=0) for w in grid])
+            errors = np.stack([np.nansum(np.abs(w * g + (1 - w) * p - actual), axis=0) for w in grid])
             best = grid[np.argmin(errors, axis=0)]
             padded = np.pad(best, 4, mode="edge")
             self.weights = np.convolve(padded, np.ones(9) / 9, mode="valid")  # сглаживание по горизонту
@@ -253,6 +259,7 @@ class RecurrentNetwork(Forecaster):
     и календарь будущего (время суток, выходной, типовой профиль).
     """
 
+    cell = "GRU"
     name = "gru"
     title = "Нейросеть GRU"
 
@@ -276,15 +283,18 @@ class RecurrentNetwork(Forecaster):
         from torch import nn
 
         hidden = self.hidden
+        encoder = getattr(nn, self.cell)
 
         class Net(nn.Module):
             def __init__(self):
                 super().__init__()
-                self.encoder = nn.GRU(input_size=5, hidden_size=hidden, batch_first=True)
+                self.encoder = encoder(input_size=5, hidden_size=hidden, batch_first=True)
                 self.decoder = nn.Sequential(nn.Linear(hidden + 4, hidden), nn.ReLU(), nn.Linear(hidden, 1))
 
             def forward(self, past, future):
                 _, state = self.encoder(past)
+                if isinstance(state, tuple):  # LSTM возвращает (h_n, c_n)
+                    state = state[0]
                 state = state[-1].unsqueeze(1).expand(-1, future.shape[1], -1)
                 out = self.decoder(torch.cat([state, future], dim=-1)).squeeze(-1)
                 # сеть предсказывает поправку к типовому профилю, итог не может быть отрицательным
@@ -322,9 +332,9 @@ class RecurrentNetwork(Forecaster):
         self.profile = weekly_profile(data)
         self.scale = float(max(np.percentile(data.y, 95), 1.0))
         horizon = min(self.horizon, len(data) - self._window(data) - 1)
-        origins = np.arange(self._window(data) - 1, len(data) - horizon, 2)  # через шаг: вдвое быстрее без потери качества
+        origins = np.arange(self._window(data) - 1, len(data) - horizon, 2)  # старт окна каждые два шага
         past, future = self._tensors(data, origins, horizon)
-        target = (data.y[origins[:, None] + np.arange(1, horizon + 1)[None, :]] / self.scale).astype(np.float32)
+        target = (data.facts(origins[:, None] + np.arange(1, horizon + 1)[None, :]) / self.scale).astype(np.float32)
 
         device = "cuda" if torch.cuda.is_available() else "cpu"
         net = self._build().to(device)
@@ -339,7 +349,11 @@ class RecurrentNetwork(Forecaster):
                 batch = order[start : start + self.batch_size]
                 optimizer.zero_grad()
                 prediction = net(past_t[batch].to(device), future_t[batch].to(device))
-                loss = loss_fn(prediction, target_t[batch].to(device))
+                truth = target_t[batch].to(device)
+                valid = torch.isfinite(truth)
+                if not valid.any():
+                    continue
+                loss = loss_fn(prediction[valid], truth[valid])
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
                 optimizer.step()
@@ -372,8 +386,16 @@ class RecurrentNetwork(Forecaster):
         return state
 
 
+class LSTMNetwork(RecurrentNetwork):
+    """Тот же вход, декодер и режим обучения, меняется только рекуррентный блок."""
+
+    cell = "LSTM"
+    name = "lstm"
+    title = "Нейросеть LSTM"
+
+
 def candidates(horizon: int = 96, include_neural: bool = True) -> Dict[str, Callable[[], Forecaster]]:
-    """Модели, которые участвуют в сравнении. Нейросеть добавляется, если установлен torch."""
+    """Модели, которые участвуют в сравнении. Нейросети добавляются, если установлен torch."""
     registry: Dict[str, Callable[[], Forecaster]] = {
         SeasonalNaive.name: SeasonalNaive,
         WeeklyProfile.name: WeeklyProfile,
@@ -382,9 +404,10 @@ def candidates(horizon: int = 96, include_neural: bool = True) -> Dict[str, Call
     }
     if include_neural and torch_available():
         registry[RecurrentNetwork.name] = lambda: RecurrentNetwork(horizon=horizon)
+        registry[LSTMNetwork.name] = lambda: LSTMNetwork(horizon=horizon)
     return registry
 
 
 def model_titles() -> Dict[str, str]:
-    classes: List[type] = [SeasonalNaive, WeeklyProfile, GradientBoosting, HorizonBlend, RecurrentNetwork]
+    classes: List[type] = [SeasonalNaive, WeeklyProfile, GradientBoosting, HorizonBlend, RecurrentNetwork, LSTMNetwork]
     return {cls.name: cls.title for cls in classes}

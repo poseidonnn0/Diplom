@@ -106,3 +106,61 @@ def test_models_endpoint(client, seeded):
     runs = client.get("/api/models").json()["runs"]
     assert {run["name"] for run in runs} == {"seasonal_naive", "weekly_profile"}
     assert sum(run["active"] for run in runs) == 1
+
+
+
+def test_demo_cannot_replace_video_and_public_errors_are_redacted(admin, zones, seeded):
+    from occupancy.analytics import overview
+    from occupancy.db import session_scope
+    from occupancy.timeutil import utcnow
+    from occupancy.config import get_settings
+
+    conflict = admin.put("/api/admin/source", json={"mode": "video"})
+    assert conflict.status_code == 422
+    with session_scope() as session:
+        payload = overview(session, get_settings(), {"error": "private-url"}, utcnow())
+    assert "private-url" not in str(payload)
+
+
+
+def test_archived_experiment_has_independent_selection_and_test(client):
+    data = client.get("/static/gym.json").json()
+    assert len(data["windows"]) == 3
+    for window in data["windows"]:
+        assert window["start"] < window["selection_start"] < window["calibration_start"] < window["test_start"]
+        scores = window["models"]
+        assert {"lstm", "gru", "weekly_profile", "seasonal_naive", "gradient_boosting", "horizon_blend"} == set(scores)
+        assert window["selected"] == min(scores, key=lambda name: scores[name]["selection_mae"])
+        assert len({m["pairs"] for m in scores.values()}) == 1
+        assert all(0 <= m["coverage"] <= 1 for m in scores.values())
+
+
+def test_launch_modes_are_isolated(monkeypatch, tmp_path):
+    import uvicorn
+    from occupancy import cli, config, db
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("OCC_VIDEO_URL", "0")
+    monkeypatch.setenv("OCC_DATABASE_URL", "sqlite:///real.db")
+    monkeypatch.setattr(cli, "cmd_train", lambda args: None)
+    monkeypatch.setattr(cli, "cmd_demo_data", lambda args: None)
+    launched = []
+
+    def inspect(app, host, port, **kwargs):
+        db.init_db()
+        launched.append((host, port, config.get_settings().database_url, app.state.manager.config()))
+
+    monkeypatch.setattr(uvicorn, "run", inspect)
+    for mode in ("sample", "demo"):
+        db.reset_engine()
+        config.reset_settings()
+        try:
+            cli.main([mode])
+        finally:
+            db.reset_engine()
+            config.reset_settings()
+    assert launched[0] == ("127.0.0.1", 8001, "sqlite:///data/sample.db",
+                           {"mode": "video", "url": "data/samples/test_video.mp4"})
+    assert launched[1][0:3] == ("127.0.0.1", 8000, "sqlite:///data/demo.db")
+    assert launched[1][3]["mode"] == "demo"
+    assert not (tmp_path / "real.db").exists()

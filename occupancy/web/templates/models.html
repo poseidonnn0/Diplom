@@ -4,13 +4,18 @@
 <div class="head">
   <div>
     <h1>Модели прогноза</h1>
-    <p class="sub" id="lead">Модели сравниваются на последних днях истории, которые они не видели при обучении. Прогноз строит та, у которой меньше средняя ошибка.</p>
+    <p class="sub" id="lead">Модель выбирается по ошибке на валидации. Затем на отдельных данных настраивается диапазон и проверяется качество прогноза.</p>
   </div>
   <span class="pill" id="data"><i></i><span>История</span></span>
 </div>
 
 <section class="block" style="margin-top:0">
-  <h2>Сравнение на отложенных данных</h2>
+  <div class="panel-head">
+    <h2>Сравнение на отложенных данных</h2>
+    <label class="f">Набор данных и период проверки
+      <select id="report"><option value="local">Мои зоны</option></select>
+    </label>
+  </div>
   <p class="note" id="trained"></p>
   <div class="scroll" style="margin-top:10px">
     <table>
@@ -30,20 +35,21 @@
 <section class="block">
   <h2>Как читать таблицу</h2>
   <ul class="note" style="display:grid;gap:6px;margin-top:8px;max-width:80ch">
+    <li><b>MAE выбора</b> — критерий отбора на валидации. Остальные столбцы относятся к тесту. На нём лидер может смениться.</li>
     <li><b>MAE</b> — на сколько человек в среднем ошибается прогноз.</li>
-    <li><b>RMSE</b> — то же, но крупные промахи весят больше.</li>
+    <li><b>RMSE</b> — корень из средней квадратичной ошибки. Крупные промахи весят больше.</li>
     <li><b>WAPE</b> — суммарная ошибка в долях от суммарной посещаемости.</li>
-    <li><b>Покрытие</b> — как часто факт попадает в диапазон прогноза. Цель указана в заголовке столбца.</li>
+    <li><b>Покрытие</b> — как часто факт попадает в диапазон прогноза. Ширина показывает средний размер диапазона в людях.</li>
     <li><b>Выигрыш</b> — на сколько ошибка меньше, чем у наивной модели «как неделю назад».</li>
   </ul>
 </section>
 
 {% if admin %}
-<section class="block">
+<section class="block" id="retrain">
   <h2>Переобучение</h2>
-  <p class="note">Сравнение и обучение идут в фоне. Нейросеть на процессоре учится несколько минут, на видеокарте быстрее.</p>
+  <p class="note">Сравнение и обучение идут в фоне. Для GRU и LSTM нужен PyTorch. Обучение на процессоре может занять несколько минут.</p>
   <div class="row" style="margin-top:14px">
-    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="neural" checked style="width:20px;height:20px;accent-color:var(--pine)"> Включая нейросеть</label>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="neural" checked style="width:20px;height:20px;accent-color:var(--pine)"> Включая GRU и LSTM</label>
     <button class="btn" type="button" id="train">Переобучить модели</button>
   </div>
   <p class="msg" id="train-msg" role="status"></p>

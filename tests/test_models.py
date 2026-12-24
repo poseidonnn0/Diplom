@@ -4,7 +4,7 @@ import pytest
 from occupancy.forecast.dataset import SeriesData
 from occupancy.forecast.evaluate import HorizonIntervals, backtest
 from occupancy.forecast.models import (
-    GradientBoosting, HorizonBlend, RecurrentNetwork, SeasonalNaive, WeeklyProfile, candidates, torch_available,
+    GradientBoosting, HorizonBlend, LSTMNetwork, RecurrentNetwork, SeasonalNaive, WeeklyProfile, candidates, torch_available,
     weekly_profile,
 )
 
@@ -68,10 +68,11 @@ def test_blend_weights_are_valid(demo_data):
 
 
 @pytest.mark.skipif(not torch_available(), reason="torch не установлен")
-def test_recurrent_network_trains_and_survives_pickling(demo_data):
+@pytest.mark.parametrize("network", [RecurrentNetwork, LSTMNetwork])
+def test_recurrent_network_trains_and_survives_pickling(demo_data, network):
     import pickle
 
-    model = RecurrentNetwork(horizon=SPD, epochs=1, hidden=16).fit(demo_data.head(10 * SPD))
+    model = network(horizon=SPD, epochs=1, hidden=16).fit(demo_data.head(10 * SPD))
     origin = 10 * SPD - 1
     prediction = model.predict(demo_data, origin, SPD)
     assert prediction.shape == (SPD,) and np.all(prediction >= 0)
@@ -103,3 +104,32 @@ def test_backtest_reports_metrics(demo_data):
     assert 0 <= result.metrics["coverage"] <= 1
     with pytest.raises(ValueError):
         backtest(WeeklyProfile(), demo_data.head(3 * SPD), horizon=SPD, test_steps=2 * SPD)
+
+
+
+def test_test_values_do_not_affect_selection_or_calibration():
+    data = periodic(28)
+    before = backtest(WeeklyProfile(), data, SPD, 5 * SPD)
+    data.y[-5 * SPD:] += 100
+    after = backtest(WeeklyProfile(), data, SPD, 5 * SPD)
+    assert after.metrics["selection_mae"] == before.metrics["selection_mae"]
+    assert np.array_equal(before.intervals.q, after.intervals.q)
+    assert after.metrics["mae"] == pytest.approx(100)
+    assert after.metrics["coverage"] == 0
+
+
+def test_missing_targets_do_not_count_as_hits_or_errors():
+    data = periodic(28)
+    data.observed = np.ones(len(data), dtype=bool)
+    data.observed[-SPD:] = False
+    data.y[-SPD:] += 900
+    result = backtest(WeeklyProfile(), data, SPD, 5 * SPD)
+    assert 0 < result.metrics["pairs"] < result.actual.size
+    assert result.metrics["mae"] == pytest.approx(0)
+
+
+def test_empty_zone_is_a_valid_forecast():
+    data = periodic(14)
+    data.y[:] = 0
+    result = backtest(GradientBoosting(max_iter=2), data, SPD, 2 * SPD)
+    assert result.metrics["mae"] == 0 and result.metrics["wape"] is None

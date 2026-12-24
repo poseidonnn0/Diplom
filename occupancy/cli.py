@@ -23,7 +23,70 @@ def cmd_serve(args) -> None:
         os.environ["OCC_SOURCE"] = args.source
     from .api.app import create_app
 
-    uvicorn.run(create_app(), host=args.host, port=args.port, log_level="info")
+    app = create_app()
+    app.state.manager.startup_mode = args.source
+    if getattr(args, "sample", False):
+        app.state.manager.startup_url = "data/samples/test_video.mp4"
+    if getattr(args, "open_browser", False):
+        import threading
+        import urllib.request
+        import webbrowser
+
+        def open_when_ready():
+            url = f"http://127.0.0.1:{args.port}"
+            for _ in range(60):
+                try:
+                    with urllib.request.urlopen(url + "/api/health", timeout=1) as response:
+                        if response.status == 200:
+                            webbrowser.open(url)
+                            return
+                except OSError:
+                    pass
+                time.sleep(0.5)
+
+        threading.Thread(target=open_when_ready, daemon=True).start()
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+
+
+def cmd_sample(args) -> None:
+    """Ролик из репозитория в отдельной базе, даже если в .env настроена камера."""
+    os.environ["OCC_DATABASE_URL"] = "sqlite:///data/sample.db"
+    os.environ["OCC_ARTIFACTS_DIR"] = "data/models/sample"
+    os.environ["OCC_VIDEO_LOOP"] = "true"
+    os.environ["OCC_WEIGHTS"] = "yolov8n.pt"
+    args.host, args.source, args.sample = "127.0.0.1", "video", True
+    cmd_serve(args)
+
+
+def cmd_demo(args) -> None:
+    """Отдельная БД. После перерыва восстанавливаем только имитацию."""
+    from datetime import timedelta
+
+    os.environ["OCC_DATABASE_URL"] = "sqlite:///data/demo.db"
+    os.environ["OCC_ARTIFACTS_DIR"] = "data/models/demo"
+    from .config import get_settings
+    from .db import init_db, session_scope
+    from .forecast import service
+    from .store import check_collector_source, data_bounds
+    from .timeutil import utcnow
+
+    init_db()
+    check_collector_source("demo")
+    with session_scope() as session:
+        first, last, _ = data_bounds(session)
+        run = service.active_run(session)
+    stale = last is None or last < utcnow() - timedelta(minutes=15)
+    if stale or last - first < timedelta(days=10):
+        print("Подготовка имитации за 45 дней…")
+        cmd_demo_data(argparse.Namespace(clear=False, days=45, seed=42, after=last))
+    if (run is None or not run.artifact or not Path(run.artifact).is_file()
+            or "selection_mae" not in run.metrics or run.created_at < utcnow() - timedelta(days=7)):
+        print("Первый запуск. Сравнение четырёх моделей может занять несколько минут…")
+        cmd_train(argparse.Namespace(no_neural=True, only=None))
+    elif stale:
+        service.refresh_forecasts(get_settings())
+    args.host, args.source = "127.0.0.1", "demo"
+    cmd_serve(args)
 
 
 def cmd_demo_data(args) -> None:
@@ -44,8 +107,10 @@ def cmd_demo_data(args) -> None:
     with session_scope() as session:
         zones = session.scalars(select(Zone).where(Zone.active.is_(True)).order_by(Zone.position, Zone.id)).all()
     frame = generate_history(zones, args.days, utcnow(), settings.timezone, seed=args.seed)
+    if getattr(args, "after", None) is not None:
+        frame = frame[frame["ts"] > args.after]
     written = insert_observations(frame, source="demo")
-    print(f"Записано {written} демо-записей за {args.days} сут. по {len(zones)} зонам.")
+    print(f"Добавлено {written} демо-записей по {len(zones)} зонам.")
 
 
 def cmd_import_gym(args) -> None:
@@ -66,12 +131,13 @@ def cmd_train(args) -> None:
     init_db()
     result = service.train(get_settings(), include_neural=not args.no_neural, only=args.only, report=print)
     print()
-    print(f"{'Модель':28s} {'MAE':>7s} {'RMSE':>7s} {'WAPE':>7s} {'Покрытие':>9s}")
+    print(f"{'Модель':28s} {'Выбор':>7s} {'MAE':>7s} {'RMSE':>7s} {'WAPE':>7s} {'Покрытие':>9s}")
     for name, metrics in sorted(result["metrics"].items(), key=lambda item: item[1]["mae"]):
         mark = " *" if name == result["best"] else ""
         coverage = f"{metrics['coverage'] * 100:6.1f} %" if "coverage" in metrics else "      —"
-        print(f"{service.model_titles()[name]:28s} {metrics['mae']:7.3f} {metrics['rmse']:7.3f} "
-              f"{metrics['wape'] * 100:6.1f}% {coverage}{mark}")
+        wape = f"{metrics['wape'] * 100:6.1f}%" if metrics["wape"] is not None else "      —"
+        print(f"{service.model_titles()[name]:28s} {metrics['selection_mae']:7.3f} {metrics['mae']:7.3f} {metrics['rmse']:7.3f} "
+              f"{wape} {coverage}{mark}")
     print(f"\n* используется для прогноза. Модель сохранена: {result['artifact']}")
     print(f"Прогноз обновлён, точек: {service.refresh_forecasts(get_settings())}")
 
@@ -95,6 +161,7 @@ def cmd_collect(args) -> None:
         os.environ["OCC_SOURCE"] = args.source
     init_db()
     manager = CollectorManager(get_settings())
+    manager.startup_mode = args.source
     manager.start()
     if manager.collector is None:
         sys.exit("Источник выключен. Задайте OCC_SOURCE=demo или OCC_SOURCE=video.")
@@ -157,6 +224,16 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--source", choices=["off", "demo", "video"], help="источник подсчётов на этот запуск")
     serve.set_defaults(func=cmd_serve)
 
+    preview = sub.add_parser("demo", help="показать прогноз в изолированной демо-базе")
+    preview.add_argument("--open", action="store_true", dest="open_browser", help="открыть браузер")
+    preview.add_argument("--port", type=int, default=8000)
+    preview.set_defaults(func=cmd_demo)
+
+    sample = sub.add_parser("sample", help="показать детекцию на тестовом видео в отдельной базе")
+    sample.add_argument("--open", action="store_true", dest="open_browser", help="открыть браузер")
+    sample.add_argument("--port", type=int, default=8001)
+    sample.set_defaults(func=cmd_sample)
+
     demo = sub.add_parser("demo-data", help="заполнить базу имитацией истории")
     demo.add_argument("--days", type=int, default=45)
     demo.add_argument("--seed", type=int, default=42)
@@ -170,7 +247,7 @@ def build_parser() -> argparse.ArgumentParser:
     gym.set_defaults(func=cmd_import_gym)
 
     train = sub.add_parser("train", help="сравнить модели, обучить лучшую и обновить прогноз")
-    train.add_argument("--no-neural", action="store_true", help="не обучать нейросеть (быстрее на процессоре)")
+    train.add_argument("--no-neural", action="store_true", help="не обучать нейросети (быстрее на процессоре)")
     train.add_argument("--only", nargs="+", help="имена моделей, например: weekly_profile gradient_boosting")
     train.set_defaults(func=cmd_train)
 

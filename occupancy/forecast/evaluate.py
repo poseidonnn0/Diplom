@@ -11,23 +11,19 @@ from .models import Forecaster
 
 
 class HorizonIntervals:
-    """Интервал прогноза по методу конформного предсказания.
-
-    Для каждого горизонта берётся квантиль модуля ошибки на отложенных прогнозах.
-    Интервал yhat ± q накрывает факт примерно в coverage случаев, какой бы ни была модель.
-    """
+    """Эмпирический интервал по ошибкам отдельного периода, без гарантии покрытия."""
 
     def __init__(self, coverage: float = 0.8):
         self.coverage = coverage
         self.q: Optional[np.ndarray] = None
 
     def fit(self, abs_errors: np.ndarray) -> "HorizonIntervals":
-        n = abs_errors.shape[0]
-        level = min(1.0, self.coverage * (n + 1) / n)  # поправка на конечную выборку
-        q = np.nanquantile(abs_errors, level, axis=0)
-        # соседние горизонты ведут себя похоже: сглаживаем, чтобы интервал не «дрожал»
-        padded = np.pad(q, 2, mode="edge")
-        self.q = np.convolve(padded, np.ones(5) / 5, mode="valid")
+        counts = np.isfinite(abs_errors).sum(axis=0)
+        if (counts < 5).any():
+            raise ValueError("Недостаточно фактических наблюдений для калибровки каждого горизонта")
+        ranks = np.ceil(self.coverage * (counts + 1)).astype(int)
+        indices = np.clip(ranks, 1, counts) - 1
+        self.q = np.sort(abs_errors, axis=0)[indices, np.arange(len(counts))]
         return self
 
     def apply(self, yhat: np.ndarray):
@@ -44,6 +40,7 @@ class BacktestResult:
     predictions: np.ndarray = field(repr=False)  # матрица: начало прогноза x горизонт
     actual: np.ndarray = field(repr=False)
     origins: np.ndarray = field(repr=False)
+    intervals: HorizonIntervals = field(repr=False)
 
     @property
     def abs_errors(self) -> np.ndarray:
@@ -61,28 +58,30 @@ def horizon_buckets(horizon: int, spd: int) -> Dict[str, slice]:
     return buckets
 
 
-def compute_metrics(predictions: np.ndarray, actual: np.ndarray, spd: int, coverage: float) -> Dict[str, object]:
+def compute_metrics(predictions: np.ndarray, actual: np.ndarray, spd: int,
+                    intervals: HorizonIntervals) -> Dict[str, object]:
+    valid = np.isfinite(actual)
     errors = predictions - actual
-    horizon = predictions.shape[1]
-    metrics: Dict[str, object] = {
-        "mae": float(np.mean(np.abs(errors))),
-        "rmse": float(np.sqrt(np.mean(errors**2))),
-        "wape": float(np.sum(np.abs(errors)) / max(np.sum(np.abs(actual)), 1e-9)),
-        "bias": float(np.mean(errors)),
+    buckets = horizon_buckets(predictions.shape[1], spd)
+    if any(not valid[:, part].any() for part in buckets.values()):
+        raise ValueError("Недостаточно фактических наблюдений для тестирования")
+    lo, hi = intervals.apply(predictions)
+    inside = (actual >= lo) & (actual <= hi)
+    absolute = np.abs(errors)
+    volume = float(np.nansum(np.abs(actual)))
+    return {
+        "mae": float(absolute[valid].mean()),
+        "rmse": float(np.sqrt(np.mean(errors[valid] ** 2))),
+        "wape": float(absolute[valid].sum() / volume) if volume else None,
+        "bias": float(errors[valid].mean()),
         "origins": int(predictions.shape[0]),
+        "pairs": int(valid.sum()),
         "by_horizon": {
-            label: float(np.mean(np.abs(errors[:, part]))) for label, part in horizon_buckets(horizon, spd).items()
+            label: float(np.nanmean(absolute[:, part])) for label, part in buckets.items()
         },
+        "coverage": float(inside[valid].mean()),
+        "interval_width": float((hi - lo)[valid].mean()),
     }
-    # Интервалы: границы подбираются на первой половине прогнозов, проверяются на второй.
-    half = predictions.shape[0] // 2
-    if half >= 5:
-        intervals = HorizonIntervals(coverage).fit(np.abs(errors[:half]))
-        lo, hi = intervals.apply(predictions[half:])
-        inside = (actual[half:] >= lo) & (actual[half:] <= hi)
-        metrics["coverage"] = float(np.mean(inside))
-        metrics["interval_width"] = float(np.mean(hi - lo))
-    return metrics
 
 
 def backtest(
@@ -93,18 +92,29 @@ def backtest(
     stride: int = 4,
     coverage: float = 0.8,
 ) -> BacktestResult:
-    """Обучить модель на начале ряда и проверить на последних test_steps шагах.
+    """Обучение, выбор модели, калибровка и тест по времени, без общих целевых шагов.
 
-    Прогнозы строятся из каждой stride-й точки тестового участка на horizon шагов вперёд;
-    модель при этом видит только прошлое относительно точки начала.
+    Три последних блока одинаковой длины. Каждый прогноз целиком помещается в свой
+    блок. Входы обновляются по мере появления наблюдений, веса модели фиксированы.
     """
-    total = len(data)
-    split = total - test_steps
+    split = len(data) - 3 * test_steps
     if split < 2 * data.spd or test_steps <= horizon:
         raise ValueError("Недостаточно данных для бэктеста")
     model.fit(data.head(split))
-    origins = np.arange(split - 1, total - horizon, stride)
-    predictions = model.predict_many(data, origins, horizon)
-    actual = data.y[origins[:, None] + np.arange(1, horizon + 1)[None, :]]
-    metrics = compute_metrics(predictions, actual, data.spd, coverage)
-    return BacktestResult(model.name, metrics, predictions, actual, origins)
+
+    def predict_block(start):
+        origins = np.arange(start - 1, start + test_steps - horizon, stride)
+        predictions = model.predict_many(data, origins, horizon)
+        actual = data.facts(origins[:, None] + np.arange(1, horizon + 1)[None, :])
+        if not np.isfinite(actual).any():
+            raise ValueError("В отложенном периоде нет наблюдений")
+        return origins, predictions, actual
+
+    _, selection, truth = predict_block(split)
+    selection_mae = float(np.nanmean(np.abs(selection - truth)))
+    _, calibration, truth = predict_block(split + test_steps)
+    intervals = HorizonIntervals(coverage).fit(np.abs(calibration - truth))
+    origins, predictions, actual = predict_block(split + 2 * test_steps)
+    metrics = compute_metrics(predictions, actual, data.spd, intervals)
+    metrics.update(selection_mae=selection_mae, block_steps=test_steps)
+    return BacktestResult(model.name, metrics, predictions, actual, origins, intervals)

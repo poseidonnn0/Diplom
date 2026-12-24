@@ -24,6 +24,12 @@ def insert_observations(frame: pd.DataFrame, source: str, replace: bool = True) 
     frame["ts"] = pd.to_datetime(frame["ts"]).dt.floor("min")
     frame = frame.groupby(["zone_id", "ts"], as_index=False)["count"].median()
     with session_scope() as session:
+        conflict = session.scalar(select(Observation.id).where(
+            Observation.zone_id.in_(frame["zone_id"].unique().tolist()),
+            Observation.source != source,
+        ).limit(1))
+        if conflict is not None:
+            raise ValueError("Для другого источника используйте отдельную базу OCC_DATABASE_URL или новую зону.")
         if replace:
             for zone_id, part in frame.groupby("zone_id"):
                 session.execute(
@@ -40,6 +46,20 @@ def insert_observations(frame: pd.DataFrame, source: str, replace: bool = True) 
         for start in range(0, len(records), 5000):
             session.execute(insert(Observation), records[start : start + 5000])
     return len(records)
+
+
+def check_collector_source(mode: str) -> None:
+    """Не допускаем запись видео в историю имитации или импортированную зону и наоборот."""
+    from .models import Zone
+
+    if mode == "off":
+        return
+    with session_scope() as session:
+        other = session.scalar(select(Observation.source).join(Zone).where(
+            Zone.active.is_(True), Observation.source != mode,
+        ).limit(1))
+    if other is not None:
+        raise ValueError(f"В активных зонах есть данные {other}. Для {mode} укажите отдельную базу OCC_DATABASE_URL.")
 
 
 def clear_source(source: str) -> int:

@@ -24,7 +24,7 @@ from .. import analytics
 from ..config import Settings, get_settings
 from ..db import init_db, session_scope
 from ..forecast import service
-from ..models import ModelRun, Zone
+from ..models import ModelRun, Observation, Zone
 from ..store import data_bounds
 from ..timeutil import floor_to, to_local, utcnow
 from ..vision.collector import CollectorManager
@@ -237,6 +237,7 @@ def create_app(settings: Optional[Settings] = None, background: bool = True) -> 
                 "coverage_target": settings.interval_coverage,
                 "runs": [{"name": run.name, "title": run.title, "active": run.active, "metrics": run.metrics} for run in runs],
                 "data": {
+                    "sources": list(session.scalars(select(Observation.source).distinct())),
                     "rows": total,
                     "start": to_local(first, settings.timezone).strftime("%d.%m.%Y") if first else None,
                     "end": to_local(last, settings.timezone).strftime("%d.%m.%Y") if last else None,
@@ -316,7 +317,7 @@ def create_app(settings: Optional[Settings] = None, background: bool = True) -> 
             try:
                 result = service.train(settings, include_neural=body.include_neural)
                 service.refresh_forecasts(settings)
-                training.update({"state": "done", "message": f"Лучшая модель: {service.model_titles()[result['best']]}"})
+                training.update({"state": "done", "message": f"Выбрана по MAE на валидации: {service.model_titles()[result['best']]}"})
             except Exception as exc:
                 log.exception("Обучение не удалось")
                 training.update({"state": "error", "message": str(exc)})

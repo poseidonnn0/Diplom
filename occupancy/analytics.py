@@ -37,7 +37,8 @@ def active_zones(session: Session) -> List[Zone]:
 def current_counts(session: Session, zones: Sequence[Zone], live: dict, now: datetime) -> Dict[int, tuple]:
     """Текущее число людей по зонам: из работающего сборщика или из последних записей в базе."""
     result: Dict[int, tuple] = {}
-    if live.get("state") == "running" and live.get("last_update") is not None:
+    if (live.get("state") == "running" and live.get("last_update") is not None
+            and now - timedelta(minutes=FRESH_MINUTES) <= live["last_update"] <= now):
         for zone_id, count in live.get("counts", {}).items():
             result[int(zone_id)] = (int(count), live["last_update"])
     since = now - timedelta(minutes=FRESH_MINUTES)
@@ -106,7 +107,7 @@ def overview(session: Session, settings: Settings, live: dict, now: datetime) ->
         "zones": cards,
         "total": sum(known) if known else None,
         "capacity": sum(zone.capacity for zone in zones),
-        "source": {"mode": live.get("mode"), "state": live.get("state"), "error": live.get("error")},
+        "source": {"mode": live.get("mode"), "state": live.get("state"), "error": "Источник временно недоступен" if live.get("error") else None},
         "model": {"title": run.title, "trained": to_local(run.created_at, settings.timezone).strftime("%d.%m.%Y %H:%M")}
         if run is not None else None,
     }

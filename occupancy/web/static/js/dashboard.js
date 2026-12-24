@@ -12,15 +12,49 @@ const DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
 let selected = Number(localStorage.getItem('zone')) || null;
 let chart = null;
+const visit = document.getElementById('visit');
+const visitTime = document.getElementById('visit-time');
+const visitResult = document.getElementById('visit-result');
+
+function showVisit(data) {
+  visit.hidden = !data.has_forecast;
+  if (visit.hidden) return;
+  const previous = visitTime.value;
+  const options = [];
+  data.forecast.forEach((value, i) => {
+    if (value === null) return;
+    const label = `${data.days[i]} · ${data.labels[i]}`;
+    const option = new Option(label, label);
+    option.dataset.index = i;
+    options.push(option);
+  });
+  visitTime.replaceChildren(...options);
+  const old = options.findIndex(option => option.value === previous);
+  visitTime.selectedIndex = old >= 0 ? old : Math.min(1, options.length - 1);
+  visitTime.onchange = () => {
+    const i = Number(visitTime.selectedOptions[0].dataset.index);
+    const count = data.forecast[i];
+    const capacity = data.zone.capacity;
+    visitResult.replaceChildren(
+      el('strong', { text: `В среднем ${num(count, 1)} из ${capacity} мест` }),
+      el('span', { text: `Диапазон на ${data.freq_minutes} мин · ${num(data.lo[i], 1)}–${num(data.hi[i], 1)} чел.` })
+    );
+    chart.options.plugins.markers.visit = i;
+    chart.update('none');
+  };
+  visitTime.onchange();
+}
+
+
 const cards = new Map();
 
 function hintFor(zone) {
   const tip = zone.insight;
   if (!tip) return '';
   if (zone.status !== 'free' && tip.free_time) return `Свободнее станет около ${tip.free_time}`;
-  if (tip.busy_time) return `Заполнится около ${tip.busy_time}`;
-  if (tip.peak_value >= 1) return `Пик около ${tip.peak_time}, до ${Math.round(tip.peak_value)} чел.`;
-  return 'В ближайшие часы свободно';
+  if (tip.busy_time) return `Высокая загрузка около ${tip.busy_time}`;
+  if (tip.peak_value >= 1 && tip.peak_value >= 0.5 * zone.capacity) return `Пик около ${tip.peak_time}, до ${Math.round(tip.peak_value)} чел.`;
+  return 'В ближайшие 12 ч загрузка ниже 50 %';
 }
 
 function renderCards(zones) {
@@ -62,7 +96,7 @@ async function loadOverview() {
     renderCards(data.zones);
     summary.textContent = data.total === null
       ? `Свежих подсчётов нет. Обновлено ${data.now}`
-      : `В помещении ${data.total} из ${data.capacity} мест занято. Обновлено ${data.now}`;
+      : `Занято мест в помещении — ${data.total} из ${data.capacity}. Обновлено ${data.now}`;
     const mode = data.source.mode || 'off';
     sourcePill.className = `pill ${data.source.state === 'running' ? 'on' : data.source.state === 'error' ? 'err' : ''}`;
     sourcePill.querySelector('span').textContent =
@@ -95,12 +129,21 @@ const markers = {
       ctx.fillStyle = COLORS.mist; ctx.textAlign = 'center';
       ctx.fillText('сейчас', px, area.top + 10);
     }
+    if (Number.isInteger(options.visit)) {
+      const px = x.getPixelForValue(options.visit);
+      const py = y.getPixelForValue(c.data.datasets[0].data[options.visit]);
+      ctx.strokeStyle = COLORS.amber; ctx.lineWidth = 1.5; ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(px, area.top + 17); ctx.lineTo(px, area.bottom); ctx.stroke();
+      ctx.fillStyle = COLORS.amber;
+      ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
   },
 };
 
 function drawTimeline(data) {
   noForecast.hidden = data.has_forecast;
+  if (!data.has_forecast) noForecast.textContent = 'Нет прогноза на сегодня. Проверьте свежесть данных и наличие модели. Для обучения нужно от 10 суток истории.';
   const top = Math.max(data.zone.capacity, ...data.observed.filter((v) => v !== null),
     ...data.hi.filter((v) => v !== null), 1);
   const config = {
@@ -157,6 +200,7 @@ function drawTimeline(data) {
   };
   if (chart) chart.destroy();
   chart = new Chart(document.getElementById('timeline'), config);
+  showVisit(data);
   document.getElementById('chart-title').textContent = `Факт и прогноз, ${data.zone.name}`;
 }
 
@@ -182,13 +226,17 @@ function drawWeek(data) {
 
 async function loadZone() {
   if (!selected) return;
+  const id = selected;
   try {
     const [timeline, week] = await Promise.all([
       api(`/api/zones/${selected}/timeline`), api(`/api/zones/${selected}/week`),
     ]);
+    if (id !== selected) return;
     drawTimeline(timeline);
     drawWeek(week);
   } catch (error) {
+    if (id !== selected) return;
+    visit.hidden = true;
     noForecast.hidden = false;
     noForecast.textContent = `Не удалось загрузить график. ${error.message}`;
   }
