@@ -1,6 +1,6 @@
 # Проверка прогноза, выбора времени и подсчёта людей
 
-[Запуск приложения](../README.md) / [Объяснения на экранах](guide.html) / [Прогнозы](../occupancy/web/static/gym.json) / [Веса и варианты метода](../occupancy/web/static/ablation.json) / [Офисы](../occupancy/web/static/offices.json) / [Подсчёт](../occupancy/web/static/mall.json)
+[Графики и таблицы без сервера](results.html) / [Запуск приложения](../README.md) / [Объяснения на экранах](guide.html) / [Прогнозы](../occupancy/web/static/gym.json) / [Веса и варианты метода](../occupancy/web/static/ablation.json) / [Офисы](../occupancy/web/static/offices.json) / [Подсчёт](../occupancy/web/static/mall.json)
 
 ## Какой вопрос проверяет каждый экран
 

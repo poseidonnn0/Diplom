@@ -1,0 +1,166 @@
+<!doctype html><html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Простор. Результаты экспериментов</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fc;color:#1a2743;font:16px/1.5 "Segoe UI",Arial,sans-serif}
+header{background:#18203b;color:white}.top,main{max-width:1340px;margin:auto;padding:22px 34px}.top,.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.top b{display:flex;gap:11px;align-items:center;font-size:22px;letter-spacing:-.5px}.top span{color:#dde2fb;font-size:14px}.top a{color:#fff}.top svg{width:34px}
+main{padding-top:30px;display:grid;grid-template-columns:248px minmax(0,1fr);gap:22px}h1,h2,p,figure{margin:0}h1{font-size:clamp(25px,2.2vw,35px);letter-spacing:-1px;line-height:1.17}h2{font-size:18px;line-height:1.3}a{color:#493ebc;text-underline-offset:3px}button,select{cursor:pointer;font:inherit;background:white;border-radius:9px;border:1px solid #d6daeb;color:#182547;padding:9px 13px}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #ff9430;outline-offset:2px}
+aside{position:sticky;top:18px;align-self:start}aside p,.dim{color:#5c6d87;font-size:14px}aside p{margin:17px 0 0}.up{color:#59667e;font-size:12px;font-weight:bold;letter-spacing:.09em;text-transform:uppercase;margin:0 0 12px}
+nav{display:grid;gap:5px}nav button{display:flex;gap:12px;align-items:center;text-align:left;background:none;border:1px solid transparent;font-size:15px;line-height:1.32;font-weight:600;padding:13px 12px}nav button span{font-size:13px;color:#657295;font-weight:500}
+nav button[aria-pressed=true]{border-color:#d2d2f2;color:#453cb1;background:#e8e8fe}nav button[aria-pressed=true] span{color:inherit}
+article{min-width:0}.panel,details{border-radius:17px;background:white;border:1px solid #dde2ef;padding:24px;box-shadow:0 2px 6px #2b366206}.panel>.dim{margin:7px 0 14px}.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.actions button{font-size:14px;font-weight:600}.primary{background:#5047c5;border-color:#5047c5;color:#fff}
+button:hover{background:#e6e8ff;color:#4438a4}.primary:hover{color:#fff;background:#3a339e}
+#controls{display:flex;align-items:end;gap:12px;flex-wrap:wrap}label{color:#52617a;font-size:14px;font-weight:500;display:grid;gap:3px;max-width:100%}select{font-size:15px;padding:8px;max-width:100%;min-width:0;background:#fafbff}
+.figure{margin-top:17px;border-top:1px solid #edf0f8;padding-top:6px;overflow:auto}.figure svg{width:100%;min-width:680px;display:block}
+.insight{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}.insight section{border-radius:12px;padding:16px;background:#edf7f6;color:#14544c}.insight section:last-child{background:#f3f4fb;color:#334561}
+.insight p{margin-top:5px;font-size:15px}details{margin-top:14px;padding:17px 21px}summary{font-weight:600;cursor:pointer}table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:9px 12px;text-align:right;white-space:nowrap;border-bottom:1px solid #e5e8f3;font-variant-numeric:tabular-nums}th:first-child,td:first-child{text-align:left}th{color:#49577b;background:#f3f5fc}#table{overflow:auto;margin-top:15px;max-height:390px}
+footer{padding:16px 2px;color:#5d6880;font-size:14px}footer p{margin-top:8px}#tip{display:none}
+@media(max-width:1050px){main{grid-template-columns:1fr;gap:14px}aside{position:static;min-width:0}aside p{display:none}nav{display:flex;overflow-x:auto;gap:4px;padding:3px 0}nav button{white-space:nowrap;padding:9px 11px}#tip{display:block;color:#536487}}
+@media(max-width:740px){.top,main{padding:15px}.top span{font-size:13px}.panel{padding:15px}.insight{grid-template-columns:1fr}.actions button{padding:9px}.figure svg{min-width:700px}#tip{font-size:13px;margin-bottom:10px}.up{display:none}}
+@media print{body{background:white}main{display:block;padding:0}aside,header,.actions,#controls,#tip,details{display:none!important}.panel{box-shadow:none;border:0;padding:0}.figure svg{min-width:0}.insight section{break-inside:avoid}*{print-color-adjust:exact}}
+</style></head>
+<body><header><div class="top"><b><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#8278ff"/><path d="M9 31V11L30 8V31M16 31V18L23 17V31" stroke="white" stroke-width="3.5" fill="none" stroke-linejoin="round"/></svg>Простор</b><span>Прогноз загруженности помещений</span><span>Сводка от 26.12.2026</span></div></header>
+<main><aside><div class="up">Семь графиков</div><nav id="nav" aria-label="Эксперименты"></nav>
+<p>Файл работает без интернета. Выберите график и сохраните его в PNG для Word или в SVG для масштабирования.</p>
+<p>Для основного вывода используйте восемь недель. Отдельные даты помогают объяснить промахи модели.</p></aside>
+<article><div class="panel"><h1 id="title"></h1><p id="lead" class="dim"></p>
+<div class="row"><div id="controls"></div><div class="actions">
+<button id="png" class="primary">Скачать PNG</button><button id="svg">SVG</button><button id="csv">Таблица CSV</button></div></div>
+<figure class="figure" id="fig"></figure><p id="tip">На узком экране график можно прокрутить по горизонтали.</p>
+<div class="insight" aria-live="polite"><section><h2>Что видно</h2><p id="take"></p></section><section><h2>Ограничение</h2><p id="caveat"></p></section></div></div>
+<details id="detail"><summary>Числа для проверки</summary><div id="table"></div></details>
+<footer><a id="source" target="_blank" rel="noopener"></a> &nbsp; / &nbsp; <a href="https://github.com/poseidonnn0/Diplom/blob/7dbac720e54b6ae29a22161d8af64b7edf576d6b/docs/EXPERIMENTS.md" target="_blank" rel="noopener">Методика и код на GitHub</a>
+<p>Встроенные данные взяты из отчётов версии 7dbac72. Значения MAE и RMSE выражены в людях. MAE усредняет абсолютные ошибки. RMSE сильнее учитывает крупные промахи. Чем ниже оба показателя, тем лучше.</p>
+<p>Источник и дату расчёта сохраняйте при использовании рисунка. Внешние ссылки открываются по вашему выбору.</p></footer></article></main>
+<script>
+(()=>{
+'use strict';
+const D={"names":{"seasonal_naive":"Сезонная наивная","weekly_profile":"Типовой профиль недели","gradient_boosting":"Градиентный бустинг","horizon_blend":"Комбинация по горизонту","sarima":"SARIMA","scaled_profile":"Профиль с поправкой на спрос","adaptive":"Адаптивная комбинация","gru":"Нейросеть GRU","lstm":"Нейросеть LSTM","tcn":"TCN","transformer":"Transformer","calendar_boost":"Бустинг + календарь","context_boost":"Бустинг + календарь и погода"},"weeks":[{"date":"2015-10-12","selected":"adaptive","n":547,"pairs":11288,"scores":{"seasonal_naive":[7.9855599,10.6737083,0.8115698,2.9694543],"weekly_profile":[7.6881164,10.0401303,0.7732991,3.8871036],"gradient_boosting":[8.3574268,10.7983914,0.795978,3.9524515],"horizon_blend":[7.7442737,10.0898012,0.7636428,3.8960796],"sarima":[11.2322614,15.7024203,0.8173281,1.4452911],"scaled_profile":[7.0451446,9.3075336,0.8277817,0.2337263],"adaptive":[6.8617649,8.9156017,0.8054571,2.3944136],"gru":[7.6744491,10.0137651,0.7701984,3.8822944],"lstm":[7.6440567,9.9758129,0.7706414,3.8571787],"tcn":[7.6171849,9.9547023,0.7719702,3.8529567],"transformer":[7.7645763,10.1195466,0.767275,4.145469],"calendar_boost":[8.3265357,10.8717142,0.792523,3.8532734],"context_boost":[8.3492878,10.7967095,0.7824238,3.9556613]}},{"date":"2015-12-14","selected":"lstm","n":551,"pairs":11384,"scores":{"seasonal_naive":[16.4161982,22.493239,0.5954849,14.7280042],"weekly_profile":[13.7453517,18.9104652,0.5781799,11.5588985],"gradient_boosting":[16.2630113,22.5295898,0.5733486,-8.7198256],"horizon_blend":[16.2630113,22.5295898,0.5733486,-8.7198256],"sarima":[9.7881816,13.3147372,0.8085032,4.0576862],"scaled_profile":[10.6516229,14.7917478,0.677442,3.2424046],"adaptive":[9.9659991,13.4013838,0.6733134,5.2577235],"gru":[17.2406694,22.4437493,0.4226985,-14.5011461],"lstm":[17.485354,22.6066004,0.3998595,-14.4520615],"tcn":[13.7249642,18.2646382,0.563071,-3.4084806],"transformer":[17.4900159,23.1309585,0.4667955,-10.2916773],"calendar_boost":[16.2630113,22.5295898,0.5733486,-8.7198256],"context_boost":[16.3173833,22.4184506,0.5581518,-8.5951095]}},{"date":"2016-02-22","selected":"scaled_profile","n":551,"pairs":11425,"scores":{"seasonal_naive":[12.7049015,21.6713074,0.748884,4.8035799],"weekly_profile":[13.8686579,22.8578402,0.7447702,11.0382786],"gradient_boosting":[15.0776338,24.2001422,0.7757549,12.8188579],"horizon_blend":[13.8719784,22.8601883,0.743895,11.0630919],"sarima":[17.5558099,23.8636103,0.5849453,1.0363922],"scaled_profile":[14.2337501,22.1777761,0.6393873,0.3075316],"adaptive":[11.6957247,20.9915798,0.7519475,5.7437311],"gru":[12.7688104,21.1982784,0.7382057,2.3463132],"lstm":[12.540732,21.3891897,0.7629759,3.7074768],"tcn":[13.9669763,21.9768073,0.7044201,1.1583827],"transformer":[12.9727179,21.5688087,0.737593,3.0837764],"calendar_boost":[13.2479705,22.1391841,0.7324289,10.3817015],"context_boost":[13.0817215,21.9441961,0.7487965,10.1377927]}},{"date":"2016-04-25","selected":"adaptive","n":541,"pairs":11144,"scores":{"seasonal_naive":[6.5065596,8.6897565,0.7927136,2.1621949],"weekly_profile":[5.1560107,7.0188013,0.8667444,-1.1634512],"gradient_boosting":[6.2983095,8.3884546,0.7567301,2.1994232],"horizon_blend":[5.5679176,7.4612015,0.8130833,0.6228874],"sarima":[8.6548892,11.5731848,0.8321967,1.1281934],"scaled_profile":[5.2739462,7.0019726,0.8442211,0.3071319],"adaptive":[5.1574746,6.7368787,0.8323762,0.8708469],"gru":[5.4702836,7.1389694,0.8076992,0.5060776],"lstm":[5.6784389,7.3847636,0.7757538,1.8372764],"tcn":[5.5328157,7.2142444,0.7912778,0.8997579],"transformer":[5.4870912,7.1417667,0.804379,0.9336847],"calendar_boost":[6.2983095,8.3884546,0.7567301,2.1994232],"context_boost":[6.2856216,8.4552592,0.7595118,2.1594003]}},{"date":"2016-06-13","selected":"adaptive","n":497,"pairs":9720,"scores":{"seasonal_naive":[4.2573903,6.3983718,0.8308642,-1.1731722],"weekly_profile":[3.8197874,5.7584474,0.8707819,0.8442473],"gradient_boosting":[3.6658951,5.543294,0.8170782,-0.9008071],"horizon_blend":[3.6042614,5.4599348,0.8306584,-0.6715682],"sarima":[5.4128977,7.6826642,0.7719136,-0.0583623],"scaled_profile":[3.8665465,5.9025779,0.8252058,0.4244326],"adaptive":[3.330096,5.0324218,0.85607,-0.1053353],"gru":[3.770996,5.7438658,0.8066872,-1.753756],"lstm":[3.7329857,5.6724993,0.8126543,-1.5785819],"tcn":[3.5920408,5.514265,0.8254115,-0.6442612],"transformer":[3.6988303,5.6327457,0.8238683,-1.4086774],"calendar_boost":[3.5770359,5.4372675,0.8098765,-1.1447436],"context_boost":[3.6740745,5.5177978,0.799177,-1.19841]}},{"date":"2016-08-08","selected":"scaled_profile","n":670,"pairs":13901,"scores":{"seasonal_naive":[4.9318874,7.0241355,0.7473563,3.2480517],"weekly_profile":[5.4626076,7.6547455,0.6408172,4.506903],"gradient_boosting":[5.6056864,7.9898122,0.6978635,4.0374541],"horizon_blend":[5.4528161,7.6425426,0.6424718,4.4905085],"sarima":[4.9015705,6.8129761,0.8162722,1.0047555],"scaled_profile":[3.6668126,5.3075206,0.7657722,1.2343168],"adaptive":[4.1287689,5.7747435,0.7290842,2.5832203],"gru":[5.3612896,7.5437675,0.6434069,4.3074987],"lstm":[5.4728461,7.6847996,0.6339832,4.5089254],"tcn":[5.3166431,7.4763099,0.6534782,4.208611],"transformer":[5.6779397,7.8902778,0.6306741,4.85538],"calendar_boost":[5.6056864,7.9898122,0.6978635,4.0374541],"context_boost":[5.3553807,7.6748727,0.709805,3.7063051]}},{"date":"2016-10-24","selected":"adaptive","n":666,"pairs":13776,"scores":{"seasonal_naive":[5.4209979,7.9630379,0.7799071,2.9172716],"weekly_profile":[5.8430242,8.4879421,0.7081882,4.9156021],"gradient_boosting":[4.8904845,7.3114512,0.776205,2.8843684],"horizon_blend":[4.9782318,7.4238524,0.7658246,3.2656234],"sarima":[6.3898344,8.8989338,0.7575494,0.8521459],"scaled_profile":[4.1885062,6.2356115,0.8072735,0.6052588],"adaptive":[4.3329573,6.4425911,0.7607433,2.2676682],"gru":[4.4244843,6.6423094,0.7772938,2.0145533],"lstm":[4.4128202,6.6339397,0.7775842,2.02254],"tcn":[4.3667498,6.4457661,0.78027,0.7183519],"transformer":[4.503308,6.8043548,0.7759872,1.851552],"calendar_boost":[4.8904845,7.3114512,0.776205,2.8843684],"context_boost":[4.9882821,7.4594895,0.7706882,3.0324201]}},{"date":"2016-12-19","selected":"adaptive","n":671,"pairs":13896,"scores":{"seasonal_naive":[8.7690918,12.5323486,0.6558002,8.1337291],"weekly_profile":[13.7413314,17.5794777,0.4645941,13.6530147],"gradient_boosting":[6.5599911,10.2934112,0.7895797,1.0066532],"horizon_blend":[8.767862,12.02492,0.6059298,7.6179999],"sarima":[2.6728046,4.9916652,0.9040731,1.0583155],"scaled_profile":[5.7840524,7.5471704,0.712939,0.9021538],"adaptive":[3.2556922,5.3087663,0.867156,1.8242489],"gru":[5.1864993,8.2401205,0.8367156,-0.7188322],"lstm":[4.7813275,7.5815821,0.9227835,-0.755562],"tcn":[5.2208606,7.9272556,0.7985032,1.0189488],"transformer":[5.7042886,8.9986082,0.8934945,1.8916855],"calendar_boost":[6.5599911,10.2934112,0.7895797,1.0066532],"context_boost":[6.5206156,10.2671815,0.7829591,1.0069955]}}],"ablation":{"equal":[6.5537217,9.5577236],"frozen":[6.6914393,9.6831669],"without_scale":[6.2622718,9.3319639],"without_groups":[6.0992495,9.0898597],"adaptive":[6.0910597,9.0754958]},"trace":{"actual":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,0.0,0.0,1.0,0.0,1.5,2.0,1.0,1.0,2.0,2.0,3.0,5.0,3.0,6.0,2.5,3.0,3.0,8.0,12.5,15.0,17.0,21.0,19.5,27.0,25.0,23.0,27.0,21.0,21.5,18.0,20.5,21.0,23.0,18.0,23.0,25.5,19.0,27.5,22.0,25.0,31.0,26.0,25.0,30.0,31.0,29.0,28.0,36.5,31.0,23.0,22.0,4.5,0.0,1.0,0.0,0.5,0.0,1.0,0.0,1.0,0.0,0.5,0.0,0.0,2.0,0.0,0.5,0.0,1.0,0.0],"pred":[2.145,2.16,1.821,1.248,1.175,0.206,0.116,0.208,0.063,0.026,0.0,0.0,0.0,0.0,0.0,0.0,0.051,0.0,0.026,0.307,0.13,0.255,0.324,0.92,3.977,3.758,5.441,6.484,7.526,6.936,9.052,10.368,10.373,9.572,10.796,10.42,12.06,11.892,11.201,10.636,12.336,11.123,11.865,12.238,15.439,16.281,15.499,16.464,20.322,19.226,16.394,15.904,17.445,16.432,16.164,15.644,17.386,20.139,17.703,18.631,17.794,16.994,17.564,15.891,18.256,20.226,18.248,17.966,19.452,20.595,22.077,21.471,23.272,21.993,24.461,21.345,19.392,17.724,16.594,16.154,14.476,12.344,12.823,14.042,12.256,12.543,11.975,12.653,12.505,13.084,11.188,9.813,9.652,8.423,8.4,6.53],"radius":[5.681,6.835,6.456,7.703,7.075,8.445,7.495,8.782,7.143,7.778,7.628,9.245,7.647,7.643,7.274,8.814,7.703,7.909,7.407,8.778,7.95,7.947,7.988,9.001,7.826,7.434,7.48,8.694,7.499,7.581,7.454,8.835,7.417,7.393,7.357,8.615,7.399,7.393,7.216,8.654,7.461,7.41,7.725,8.656,7.738,7.613,7.638,9.059,7.951,7.702,7.68,9.095,8.091,7.775,7.993,9.573,8.066,7.53,7.715,9.422,8.098,7.783,7.373,8.259,8.161,7.822,7.632,8.253,8.047,7.709,7.66,8.4,8.0,7.657,7.731,8.557,7.947,7.779,7.708,8.923,8.273,7.788,8.325,9.012,8.724,7.779,8.297,9.501,8.864,7.823,8.327,9.658,8.978,8.057,8.658,9.618]},"visits":[{"early":23.65,"late":37.2375,"chosen":23.5875,"naive":26.2,"profile":24.6,"auto":23.35,"oracle":20.425},{"early":23.65,"late":37.2375,"chosen":23.3,"naive":26.0125,"profile":24.575,"auto":23.5875,"oracle":20.425}],"day":[[0.444981,0.593683,3.003974],[0.794141,1.285658,2.132812]],"all":[[0.807464,0.422206,1.215516],[0.793282,0.417486,0.859209]],"mall":{"constant":[5.105,6.7100671],"default":[19.7866667,20.3186696],"tuned":[4.005,5.0043315],"adjusted":[3.4054837,4.2962941]}};
+const $=id=>document.getElementById(id),n=(x,k=2)=>x==null?'нет данных':x.toLocaleString('ru-RU',{minimumFractionDigits:k,maximumFractionDigits:k}),avg=xs=>xs.reduce((a,b)=>a+b,0)/xs.length;
+const label=d=>d.split('-').reverse().join('.'),W=D.weeks,blue='#5145c6',jade='#008578',gray='#adbad3',ink='#192642',muted='#54637c',amber='#ad550f';
+const sets=[['Сравнение методов','Насколько точен прогноз?'],['Восемь недель','В какие недели помогла адаптация?'],['Разбор одного дня','Когда прогноз разошёлся с измерениями?'],['Веса моделей','Что даёт обновление весов?'],['Время визита','Помогает ли совет выбрать время визита?'],['Офисы AAU','Попадает ли факт в диапазон прогноза?'],['Детектор Mall','Как порог влияет на подсчёт людей?']];
+const urls=[['Campus Gym, Nick Rose. ODbL','https://www.kaggle.com/datasets/nsrose7224/crowdedness-at-the-campus-gym'],['AAU, Melgaard и соавторы. CC BY 4.0','https://doi.org/10.5281/zenodo.10673763'],['Mall Dataset. Только для исследований','https://personal.ie.cuhk.edu.hk/~ccloy/downloads_mall_dataset.html']];
+let index=0,body='',height=0,rows=[],source='',tag='';
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const txt=(x,y,s,size=18,color=ink,bold=400,align='start')=>body+='<text x="'+x+'" y="'+y+'" fill="'+color+'" font-size="'+size+'" font-weight="'+bold+'" text-anchor="'+align+'">'+esc(s)+'</text>';
+const rect=(x,y,w,h,c,r=0)=>body+='<rect x="'+x+'" y="'+y+'" width="'+Math.max(0,w)+'" height="'+h+'" rx="'+r+'" fill="'+c+'"/>';
+const line=(x,y,a,b,c='#dbe1ef')=>body+='<path d="M'+x+' '+y+'L'+a+' '+b+'" stroke="'+c+'" fill="none" stroke-width="1.4"/>';
+function control(key,name,list){
+ const l=document.createElement('label'),s=document.createElement('select');s.id=key;
+ l.append(name,s);list.forEach((v,i)=>s.add(new Option(v,i)));s.onchange=paint;$('controls').append(l);
+}
+function go(i){
+ index=i;$('title').textContent=sets[i][1];$('controls').replaceChildren();$('detail').open=false;
+ [...$('nav').children].forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)));
+ if([0,1,3,6].includes(i))control('metric','Показатель',['MAE','RMSE']);
+ if(!i)control('week','Период',['Все восемь недель',...W.map(w=>'Неделя с '+label(w.date))]);
+ if(i===4)control('mode','Критерий выбора',['Верхняя граница','Точечный прогноз']);
+ if(i===5)control('mode','Часы сравнения',['Будни с 08:00 до 18:00','Все часы']);
+ const a=urls[i===6?2:i===5?1:0];source=a[0];$('source').textContent=a[0];$('source').href=a[1];paint();
+}
+function top(h,sub){txt(32,42,h,27,ink,700);txt(32,75,sub,18,muted)}
+function bars(series,k=3,limit=0,unit=''){
+ const max=limit||Math.max(...series.map(r=>r[1]))*1.05,step=series.length>9?37:54;
+ series.forEach(([name,value,c],i)=>{
+ const y=110+step*i;
+ txt(32,y+9,name,18,c===blue?blue:ink,c===blue?700:500);
+ rect(370,y-7,510,19,'#eff2fa',4);rect(370,y-7,510*value/max,19,c||gray,4);
+ txt(995,y+9,n(value,k)+unit,19,c===blue?blue:ink,600,'end');
+ });
+ height=130+step*series.length;
+}
+function setInfo(lead,conclusion,note){
+ $('lead').textContent=lead;$('take').textContent=conclusion;$('caveat').textContent=note;
+}
+function dayPlot(){
+ top('Прогноз и наблюдения в один день','Campus Gym, 19.12.2016. Выпуск в 00:00 по времени зала. Среднее число людей за 15 минут.');
+ const {actual:a,pred:p,radius:r}=D.trace,lo=p.map((v,i)=>Math.max(0,v-r[i])),hi=p.map((v,i)=>v+r[i]);
+ const max=Math.ceil(Math.max(...hi,...a)/10)*10,X=i=>70+i*9.55,Y=v=>455-v/max*300;
+ const time=i=>String(Math.floor(i/4)).padStart(2,'0')+':'+String(15*(i%4)).padStart(2,'0');
+ for(const [x,name,c] of [[70,'Факт',jade],[196,'Прогноз',blue],[365,'Диапазон с целью 80 %','#cec6fc']]){rect(x,106,28,7,c,2);txt(x+40,115,name,17)}
+ for(let j=0;j<=5;j++){line(70,Y(max*j/5),X(95),Y(max*j/5));txt(56,Y(max*j/5)+6,n(max*j/5,0),16,muted,400,'end')}
+ for(let j=0;j<96;j+=12)txt(X(j),485,time(j),16,muted,400,'middle');
+ txt(X(95),485,'23:45',16,muted,400,'end');
+ const pairs=arr=>arr.map((v,i)=>X(i)+','+Y(v));
+ body+='<polygon points="'+pairs(lo).concat(pairs(hi).reverse()).join(' ')+'" fill="#e5e1ff"/>';
+ for(const [arr,c] of [[p,blue],[a,jade]]){
+ let path='',pen=false;arr.forEach((v,i)=>{if(v==null){pen=false;return}path+=(pen?'L':'M')+X(i)+' '+Y(v);pen=true});
+ body+='<path d="'+path+'" fill="none" stroke="'+c+'" stroke-width="3.1" stroke-linejoin="round"/>';
+ }
+ line(X(78),153,X(78),455,amber);txt(X(78)-11,148,'19:30',16,amber,600,'end');
+ for(const [v,c] of [[p[78],blue],[a[78],jade]])body+='<circle cx="'+X(78)+'" cy="'+Y(v)+'" r="5" fill="'+c+'"/>';
+ height=535;rows=[['Время','Факт','Прогноз','Нижняя граница','Верхняя граница'],...a.map((v,i)=>[time(i),v,p[i],+lo[i].toFixed(3),+hi[i].toFixed(3)])];
+ setInfo('Для разбора ошибки использован суточный прогноз адаптивного метода.','В 19:30 модель ожидала '+n(p[78],1)+' человека. Измеренное значение составило '+n(a[78],0)+'. На графике это время отмечено вертикальной линией.','По этому ряду нельзя установить причину падения загрузки. Один день помогает объяснить ошибку, для сравнения методов нужны все периоды.');
+}
+function paint(){
+ body='';const m=+($('metric')?.value||0),alt=+($('mode')?.value||0),metric=m?'RMSE':'MAE',p=+($('week')?.value||0);
+ const periods=p?[W[p-1]]:W,score=k=>avg(periods.map(x=>x.scores[k][m]));
+ tag=['models','weeks','day','weights','visit','offices','detector'][index]+(index===2?'':index===4||index===5?'-'+alt:'-'+metric)+(p?'-'+W[p-1].date:'');
+ if(index===0){
+  const a=score('adaptive'),b=score('seasonal_naive'),date=p?'Неделя с '+label(periods[0].date):'Среднее по 8 неделям';
+  top('Сравнение 13 методов прогноза','Campus Gym. '+date+'. Все сроки от 15 минут до суток. '+metric+', чел.');
+  const arr=Object.entries(D.names).map(([id,name])=>[name,score(id),id==='adaptive'?blue:id==='seasonal_naive'?jade:gray,id]).sort((x,y)=>x[1]-y[1]);
+  bars(arr);
+  rows=[['Метод','MAE, чел.','RMSE, чел.','Покрытие, %','Смещение, чел.'],...arr.map(([name,v,c,k])=>[name,...[0,1,2,3].map(j=>+(avg(periods.map(w=>w.scores[k][j]))*(j===2?100:1)).toFixed(4))])];
+  setInfo('Лиловым выделена адаптивная комбинация, зелёным показано правило «как неделю назад». Чем короче столбец, тем меньше ошибка.',metric+' у адаптивного прогноза составляет '+n(a,3)+' чел., у повтора прошлой недели '+n(b,3)+' чел. Разница '+n(Math.abs((a/b-1)*100),1)+' % в пользу '+(a<b?'адаптивного прогноза.':'повтора прошлой недели.'),p?'Минимальная ошибка на выбранной неделе у метода «'+arr[0][0]+'». Это сравнение после получения фактов.':'Недели имеют одинаковый вес. Три периода уже рассматривались при разработке. Многократные прогнозы на один момент зависят друг от друга.');
+ }else if(index===1){
+  top('Адаптивная комбинация и повтор прошлой недели','Campus Gym. Тестовые недели указаны по дате начала. '+metric+', чел. Меньшее значение лучше.');
+  const vals=W.map(w=>[w.scores.adaptive[m],w.scores.seasonal_naive[m]]),max=Math.max(...vals.flat());
+  const winners=W.map(w=>Object.keys(w.scores).sort((a,b)=>w.scores[a][m]-w.scores[b][m])[0]);
+  rect(32,102,25,13,blue,2);txt(67,114,'Адаптивная комбинация');rect(360,102,25,13,jade,2);txt(395,114,'Как неделю назад');
+  vals.forEach((pair,i)=>{const y=154+i*57;txt(32,y+11,label(W[i].date),19);pair.forEach((v,j)=>{const w=700*v/max;rect(172,y-10+j*20,w,15,j?jade:blue,3);txt(182+w,y+3+j*20,n(v,3),16)})});
+  height=630;rows=[['Неделя с','Адаптивная, '+metric,'Повтор недели, '+metric,'Минимальная ошибка','Интервалы с фактом','Пар'],...W.map((w,i)=>[label(w.date),...vals[i],D.names[winners[i]],w.n,w.pairs])];
+  setInfo('Для каждой пары использованы одинаковые даты и сроки прогноза.','В сравнении с прошлой неделей адаптивный метод выиграл '+vals.filter(([a,b])=>a<b).length+' из 8 недель. Среди всех методов занял первое место в '+winners.filter(k=>k==='adaptive').length+' из 8.','В некоторые недели сильнее другие методы. Выбор модели по фактам уже прошедшей тестовой недели недоступен в момент выпуска.');
+ }else if(index===2){dayPlot()}
+ else if(index===3){
+  const names={frozen:'Фиксированные веса',equal:'Равные веса',without_scale:'Без поправки на спрос',without_groups:'Общие веса для всех сроков',adaptive:'Полная комбинация'};
+  const ar=Object.entries(names).map(([id,v])=>[v,D.ablation[id][m],id==='adaptive'?blue:id==='frozen'?jade:gray]);
+  top('Вклад обновления весов в точность','Campus Gym. Восемь недель с одинаковым весом. '+metric+', чел. Меньшее значение лучше.');
+  bars(ar);rows=[['Вариант','MAE, чел.','RMSE, чел.'],...Object.entries(names).map(([k,v])=>[v,...D.ablation[k]])];
+  const d=ar[0][1]-ar[4][1];
+  setInfo('В полном варианте веса пяти прогнозов меняются с учётом уже известных ошибок за 72 часа.','Обновление весов снизило '+metric+' на '+n(d,3)+' чел. по сравнению с фиксацией весов после недели выбора.','Разница с общими весами для всех сроков составила всего '+n(Math.abs(ar[3][1]-ar[4][1]),3)+' чел. Этого мало, чтобы утверждать существенное преимущество разбивки по срокам.');
+ }else if(index===4){
+  const v=D.visits[alt],a={chosen:'Адаптивная комбинация',naive:'Как неделю назад',profile:'Типовой профиль недели',auto:'Автовыбор до теста',early:'Всегда в 08:00',late:'Всегда в 21:00',oracle:'Лучший час по известным фактам'};
+  top('Фактический пик за час визита','Campus Gym. 40 полных дней, 08:00–22:00. Выбор по '+(alt?'точечному прогнозу':'верхней границе')+'. Людей в среднем.');
+  const ar=Object.entries(a).map(([k,name])=>[name,v[k],k==='chosen'?blue:k==='naive'?jade:k==='oracle'?'#c4cada':gray]);
+  bars(ar,2);rows=[['Правило','Средний пик, чел.','Сверх лучшего по факту, чел.'],...ar.map(([k,b])=>[k,b,+(b-v.oracle).toFixed(5)])];
+  setInfo('В полночь выбирается время часового визита. После этого по фактам проверяется наибольшее число людей за четыре интервала.', 'В среднем на '+n(v.naive-v.chosen)+' чел. меньше, чем при выборе по прошлой неделе. Разница с приходом в 08:00 составляет '+n(Math.abs(v.early-v.chosen))+' чел.','Часы работы заданы для опыта. Нет фактической вместимости и гарантии места. Нижняя строка использует будущие факты только для оценки предела.');
+ }else if(index===5){
+  const v=D[alt?'all':'day'];
+  top('Покрытие прогностического диапазона','Шесть офисов AAU. '+(alt?'Все часы':'Будни с 08:00 до 18:00')+'. Адаптивная комбинация. Цель 80 %.');
+  const names=['Общая калибровка','По группам часов'];
+  bars(names.map((a,i)=>[a,v[i][0]*100,i?blue:jade]),1,100,' %');
+  line(778,95,778,191,amber);height+=26;
+  txt(32,height-39,'Средняя ширина, чел.     '+n(v[0][1],3)+'   →   '+n(v[1][1],3)+'                      Интервальная оценка     '+n(v[0][2],3)+'   →   '+n(v[1][2],3),17,muted);
+  rows=[['Калибровка','Покрытие, %','Ширина, чел.','Интервальная оценка'],...v.map((a,i)=>[names[i],+(a[0]*100).toFixed(4),a[1],a[2]])];
+  setInfo('По полноте данных подошли 35 сочетаний комнаты и недели из 162. Вертикальная черта соответствует цели 80 %.',alt?'За все часы общая доля попаданий близка к цели. В будни в рабочее время она заметно ниже.':'При отдельной калибровке для рабочих часов покрытие выросло с '+n(v[0][0]*100,1)+' % до '+n(v[1][0]*100,1)+' %. Для этого диапазон пришлось расширить.','Разделение по часам проверено после просмотра ошибок. Нужны новые периоды для подтверждения. Интервальная оценка штрафует ширину и промахи, меньшее значение лучше.');
+ }else{
+  const a={constant:'Постоянная медиана',default:'YOLOv8n с порогом 0,50',tuned:'YOLOv8n с порогом 0,05',adjusted:'Порог 0,05 и линейная поправка'};
+  top('Ошибка подсчёта людей на кадре','Mall Dataset. Первые 800 кадров для настройки, следующие 1 200 для проверки. '+metric+', чел.');
+  bars(Object.entries(a).map(([k,name])=>[name,D.mall[k][m],k==='adjusted'?blue:k==='default'?jade:gray]));
+  rows=[['Способ','MAE, чел.','RMSE, чел.'],...Object.entries(a).map(([k,name])=>[name,...D.mall[k]])];
+  setInfo('Сравнение с ручной разметкой одной камеры в торговом центре. Готовые веса YOLOv8n не менялись.',metric+' при начальном пороге составляет '+n(D.mall.default[m],3)+' чел. После подбора порога и поправки получилось '+n(D.mall.adjusted[m],3)+' чел.','Порог подобран по MAE. Поправка зависит от ракурса. Ошибку подсчёта на Mall нельзя складывать с ошибкой прогноза по другому залу.');
+ }
+ line(32,height-18,992,height-18);
+ txt(32,height+12,source,15,muted);txt(992,height+12,'Простор   /   26.12.2026   /   7dbac72',15,muted,400,'end');
+ height+=30;
+ $('fig').innerHTML='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 '+height+'" width="1024" height="'+height+'" style="height:auto" role="img" aria-label="'+esc(sets[index][1])+'" font-family="Segoe UI,Arial,sans-serif"><rect width="100%" height="100%" fill="white"/>'+body+'</svg>';
+ $('table').innerHTML='<table>'+rows.map((row,i)=>'<tr>'+row.map(v=>i?'<td>'+esc(typeof v==='number'?n(v,Number.isInteger(v)?0:4):v??'—')+'</td>':'<th>'+esc(v)+'</th>').join('')+'</tr>').join('')+'</table>';
+}
+function save(blob,ext,name=tag){
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='prostor-'+name+'.'+ext;
+ document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+const imageData=()=>new Blob([new XMLSerializer().serializeToString($('fig').firstElementChild).replace(' style="height:auto"','')],{type:'image/svg+xml;charset=utf-8'});
+$('svg').onclick=()=>save(imageData(),'svg');
+$('png').onclick=async()=>{
+ const url=URL.createObjectURL(imageData()),img=new Image(),name=tag,h=height;
+ try{img.src=url;await img.decode();const c=document.createElement('canvas');c.width=2560;c.height=Math.round(2.5*h);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+ c.toBlob(b=>save(b,'png',name),'image/png');}finally{URL.revokeObjectURL(url)}
+};
+$('csv').onclick=()=>save(new Blob(['\ufeff'+rows.map(row=>row.map(v=>'"'+(typeof v==='number'?String(v).replace('.',','):String(v??'').replaceAll('"','""'))+'"').join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}),'csv');
+sets.forEach(([name],i)=>{const b=document.createElement('button');b.innerHTML='<span>0'+(i+1)+'</span>'+esc(name);b.onclick=()=>{go(i);if(innerWidth<=1050)b.scrollIntoView({block:'nearest',inline:'center'})};$('nav').append(b)});
+go(0);
+})();
+</script></body></html>
