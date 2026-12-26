@@ -188,5 +188,24 @@ dialog p{margin:16px 0 24px;color:var(--muted);white-space:pre-line}
  .btn{font-size:15px;padding-inline:12px}
 }
 @media(max-width:420px){.panel{padding:14px}.kpi{padding:10px}.kpi .label,.kpi p{font-size:13px}.wrap{padding-inline:11px}.tabs{gap:1px}}
+#snapshot{width:min(1060px,96vw);max-width:96vw;padding:20px 22px;max-height:96dvh}
+#snapshot h2{font-size:23px}
+#snapshot .note{margin:5px 0 0}
+#snapshot .row{margin:14px 0;gap:16px}
+#snapshot .snapshot-paper{overflow:auto;max-height:55dvh;min-height:90px;background:#edf0f7;margin-bottom:15px;border:1px solid #d6daeb;border-radius:10px}
+#snapshot-image{display:block;width:100%;height:auto}
+#snapshot-status{color:#4c5570;max-width:640px;line-height:1.35}
+#snapshot .panel-head{flex-wrap:wrap;align-items:center;margin:0}
+#snapshot .panel-head>div{flex:1 1 200px}
+#snapshot-save{white-space:nowrap}
+@media(min-width:1021px) and (max-height:820px){
+ .rail{padding-block:18px 12px}
+ .nav-head{margin-top:21px}
+ .nav-link{padding-block:10px}
+ #rail-inner{gap:16px}
+ .rail-info{padding-block:10px}
+}
+@media(max-width:650px){#snapshot{padding:15px}#snapshot .tabs button{font-size:14px}#snapshot .row{gap:10px}}
+
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 @media print{.rail,.skip,.btn,.tip,.tabs,.seg,.icon-button,#toast{display:none!important}main{margin:0}.wrap{padding:0}.panel{break-inside:avoid;box-shadow:none}.table-wrap{overflow:visible}body{background:white}*{print-color-adjust:exact}}

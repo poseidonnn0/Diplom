@@ -1,0 +1,162 @@
+<div id="office-study" class="ed">
+ <header class="ed-head">
+  <div><div class="ed-caption">Эдинбург, офис 1</div>
+  <h2>От кадра до выбора часа визита</h2>
+  <p>Одна камера, 11 дней с данными. Прогноз сверяем с разметкой авторов архива.</p></div>
+  <div class="ed-stat"><strong>2–4 марта 2016</strong><span>Контрольные дни</span></div>
+ </header>
+ <div class="ed-capture" id="ed-actions" hidden>
+  <div><b>График и результаты</b><p>Снимок включает показатели и разбор выбранного момента.</p></div>
+  <div class="ed-row">
+   <button type="button" id="ed-link">Скопировать ссылку</button>
+   <button type="button" id="ed-shot">Снимок PNG</button>
+   <button type="button" id="ed-present" aria-haspopup="dialog">Режим показа</button>
+  </div>
+  <div id="ed-notify" role="status"></div>
+ </div>
+ <dialog id="ed-stage" aria-label="Показ эксперимента в одном офисе">
+  <div class="ed-shell">
+   <div class="ed-bar">
+    <div id="ed-nav" role="group" aria-label="Экран">
+     <button type="button">1. Подсчёт</button><button type="button">2. Интервал</button>
+     <button type="button">3. Прогноз</button><button type="button">4. Визит</button>
+    </div>
+    <div class="ed-save">
+     <select id="ed-format" aria-label="Формат снимка">
+      <option value="wide">16:9 для слайда</option>
+      <option value="print">4:3 для ВКР</option>
+     </select>
+     <button type="button" id="ed-full" title="На весь экран" aria-label="На весь экран">Развернуть</button>
+     <button type="button" id="ed-stop" aria-label="Закрыть показ">Закрыть</button>
+    </div>
+   </div>
+   <div id="ed-screen" aria-live="off"></div>
+   <div class="ed-bar">
+    <div class="ed-save">
+     <select id="ed-focus-day" aria-label="День графика"></select>
+     <select id="ed-focus-horizon" aria-label="Срок прогноза"></select>
+     <select id="ed-focus-compare" aria-label="С чем сравнить"></select>
+     <select id="ed-focus-threshold" aria-label="Порог YOLO"></select>
+     <button id="ed-prev" type="button" title="Предыдущая точка" aria-label="Предыдущая точка">←</button>
+     <button id="ed-next" type="button" title="Следующая точка" aria-label="Следующая точка">→</button>
+    </div>
+    <div class="ed-save">
+     <button id="ed-url" type="button">Ссылка</button>
+     <button id="ed-vector" type="button">SVG</button>
+     <button id="ed-photo" type="button">Сохранить PNG</button>
+    </div>
+   </div>
+   <div id="ed-tip" role="status"></div>
+  </div>
+ </dialog>
+ <div class="ed-steps" role="group" aria-label="Этап проверки"></div>
+ <div class="ed-panel">
+  <div class="ed-row ed-toolbar">
+   <div><h3 id="ed-title"></h3><p id="ed-lead"></p></div>
+   <div class="ed-row">
+    <label id="ed-threshold-wrap" hidden>Порог YOLO<select id="ed-threshold"></select></label>
+    <label id="ed-compare-wrap">С чем сравнить<select id="ed-compare"></select></label>
+    <label id="ed-horizon-wrap">Срок прогноза<select id="ed-horizon"></select></label>
+    <label id="ed-day-wrap">Дата графика<select id="ed-day"></select></label>
+   </div>
+  </div>
+  <div class="ed-chart" id="ed-figure"></div>
+  <div class="ed-read">
+   <p id="ed-daily"></p>
+   <div class="ed-row"><strong id="ed-at"></strong><span id="ed-values"></span></div>
+   <input type="range" aria-label="Точка на графике" id="ed-point" min="0" max="1" step="1">
+   <p id="ed-meaning"></p>
+  </div>
+  <div class="ed-row ed-foot">
+    <p>Нажмите на график или передвиньте ползунок.</p>
+    <div class="ed-row"><button id="ed-png" type="button">График PNG</button>
+     <button id="ed-svg" type="button">SVG</button><button id="ed-csv" type="button">Точки CSV</button>
+    </div>
+  </div>
+ </div>
+ <section class="ed-panel ed-proof" id="ed-proof" hidden>
+  <div class="ed-row">
+   <div><h3 id="ed-proof-title"></h3><p id="ed-proof-date"></p></div>
+   <label>Разобрать пример
+    <select id="ed-case">
+     <option value="">Выберите пример</option>
+     <option value="count">1. Недосчёт людей</option>
+     <option value="sparse">2. Ошибка выборки</option>
+     <option value="hit">3. Удачный день прогноза</option>
+     <option value="miss">4. Промах на час</option>
+     <option value="quiet">5. Выбор времени визита</option>
+    </select>
+   </label>
+  </div>
+  <div id="ed-chain"></div>
+  <p id="ed-reading"></p>
+  <div id="ed-sample-action" hidden>
+   <div class="ed-row">
+    <div><h4>Сверка с видеозаписью</h4>
+     <p id="ed-download-note"></p>
+    </div>
+    <button id="ed-download" type="button">Загрузить 5 кадров и проверить</button>
+    <button id="ed-forget" type="button" hidden>Убрать кадры</button>
+   </div>
+   <p id="ed-loading" role="status"></p>
+   <div id="ed-sample" hidden>
+    <div class="ed-row">
+     <h4 id="ed-caption"></h4>
+     <label class="ed-toggle"><input type="checkbox" id="ed-overlay" checked>Показать рамки</label>
+    </div>
+    <div class="ed-pair">
+     <div id="ed-pixels"><img id="ed-pic" alt="Выбранный кадр офиса"><div id="ed-boxes"></div></div>
+     <div id="ed-picks" role="group" aria-label="Кадры за четверть часа"></div>
+    </div>
+    <p id="ed-proof-note"></p>
+    <p>University of Edinburgh / CC BY-NC-SA 3.0. Вся площадь кадра считается одной зоной. На изображении отмечены результаты YOLOv8n. Авторы архива предоставили отдельную разметку для сверки.</p>
+   </div>
+  </div>
+ </section>
+ <div class="ed-bottom">
+  <section class="ed-panel">
+    <div class="ed-row"><h3 id="ed-table-name"></h3><button id="ed-export" type="button">Таблица CSV</button></div>
+    <div class="ed-table" id="ed-table"></div>
+    <p id="ed-table-note"></p>
+    <details id="ed-definitions"><summary>Как читать показатели</summary>
+     <p>0,7 человека означает среднее по наблюдениям. Например, если 10 минут виден один человек, а следующие 5 минут кадр пуст, среднее за четверть часа близко к 0,67.</p>
+     <p>MAE показывает, на сколько человек обычно ошибается подсчёт или прогноз без учёта знака. Чем меньше, тем лучше. RMSE сильнее реагирует на крупные промахи. Положительное смещение означает завышение в среднем.</p>
+     <p>Покрытие показывает долю фактов внутри диапазона. Чем шире полоса, тем легче накрыть факт и тем меньше пользы для выбора времени. Цель 80 % указана заранее.</p>
+     <p>Пик за визит равен самому высокому из четырёх средних за 15 минут. Отдельный короткий всплеск между кадрами можно пропустить.</p>
+    </details>
+  </section>
+  <section class="ed-panel ed-note">
+    <h3>Что можно заключить</h3>
+    <div id="ed-result"></div>
+    <p id="ed-limit"></p>
+    <hr>
+    <h4>Как проверяли</h4>
+    <p id="ed-how"></p>
+  </section>
+ </div>
+ <section class="ed-panel">
+  <div class="ed-row">
+   <div><h3>Данные и воспроизводимость</h3>
+   <p>Обработано 1 285 кадров в памяти. Видео и изображения не сохранялись.</p></div>
+   <div class="ed-row">
+     <button id="ed-series" type="button">Ряд за 11 дней CSV</button>
+     <button id="ed-repeat" type="button" hidden>Повторить расчёт</button>
+   </div>
+  </div>
+  <p role="status" id="ed-status"></p>
+  <details>
+   <summary>Какие даты использованы и что можно повторить</summary>
+   <div class="ed-table" id="ed-days"></div>
+   <p>Кадры взяты в середине каждого из пяти трёхминутных отрезков. Для эталона требовалось от 630 размеченных секунд за четверть часа. Ночи без записи оставлены пропусками. 22 февраля в видео на один кадр больше, чем записей в разметке. Весь день исключён. Выбор интервалов проверялся по времени.</p>
+   <p>До 26 февраля включительно обучались модели и выбирался порог. 29 февраля и 1 марта по ошибкам считался диапазон для каждого срока. Со 2 марта проверялись прогнозы. История пополнялась только доступными к моменту прогноза подсчётами. Текущие метрики относятся к этому офису.</p>
+   <p>В приложении администратор может повторить расчёт от сумм детекций до решения. Новый запуск YOLO по видео требует отдельной команды и доступа к архиву. При открытии страницы камеры и загрузка видео выключены.</p>
+   <p>Разметку авторы получили с помощью Mask R-CNN, автоматических проверок и ручных исправлений. Возможны ошибки. Измеряется число видимых людей в кадре. Пустые области вне обзора камеры оценить нельзя.</p>
+   <p id="ed-version"></p>
+  </details>
+  <p class="ed-links"><a href="https://homepages.inf.ed.ac.uk/rbf/OFFICEDATA/" target="_blank" rel="noopener">Данные University of Edinburgh</a> /
+   <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/" target="_blank" rel="noopener">CC BY-NC-SA 3.0</a> /
+   <a href="https://github.com/poseidonnn0/Diplom/blob/feature/forecasting-system/docs/EDINBURGH.md" target="_blank" rel="noopener">Протокол эксперимента</a></p>
+  <p class="ed-credit">We thank the University of Edinburgh for the use of the low resolution video and ground truth data.
+  T. Qasim, R. B. Fisher, N. Bhatti. <a href="https://www.research.ed.ac.uk/en/publications/ground-truthing-large-human-behavior-monitoring-datasets/" target="_blank" rel="noopener">Ground-truthing Large Human Behavior Monitoring Datasets</a>. ICPR 2020, 2021. Выборка, обработка, прогноз и расчёт метрик выполнены в проекте «Простор».</p>
+ </section>
+</div>

@@ -53,6 +53,11 @@ class SourceIn(BaseModel):
     url: Optional[str] = None
 
 
+class OfficeSampleIn(BaseModel):
+    day: int = Field(ge=10, le=12)
+    slot: int = Field(ge=0, le=95)
+
+
 class TrainIn(BaseModel):
     include_neural: bool = False
     quick: bool = False
@@ -160,6 +165,7 @@ def create_app(settings: Optional[Settings] = None, background: bool = True) -> 
     app.state.trials = trials
     app.state.instance = instance
     app.state.local_login = None
+    app.state.finish_show = None
     app.state.training = training
     app.state.admin_password = admin_password
 
@@ -205,6 +211,16 @@ def create_app(settings: Optional[Settings] = None, background: bool = True) -> 
     @app.get("/models", response_class=HTMLResponse)
     def models_page(request: Request):
         return page(request, "models")
+
+    @app.get("/office", response_class=HTMLResponse)
+    def office_page(request: Request):
+        return page(request, "office", can_finish=app.state.finish_show is not None)
+
+    @app.get("/api/experiment/office")
+    def office_report():
+        # Один и тот же числовой отчёт во всех режимах, без обращения к камере и рабочей БД.
+        return FileResponse(WEB_DIR / "static/edinburgh.json", media_type="application/json",
+                            headers={"Cache-Control": "no-cache"})
 
     @app.get("/guide", response_class=HTMLResponse)
     def guide_page(request: Request):
@@ -371,6 +387,45 @@ def create_app(settings: Optional[Settings] = None, background: bool = True) -> 
 
         answer = await asyncio.to_thread(process)
         return JSONResponse(answer, headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/admin/experiment/office/finish", dependencies=[Depends(require_admin)])
+    def api_finish_office(request: Request):
+        if app.state.finish_show is None:
+            raise HTTPException(404, "Остановка доступна только в отдельном запуске для показа")
+        if (not request.client or request.client.host != "127.0.0.1"
+                or request.headers.get("X-Prostor-Action") != "finish-office"):
+            raise HTTPException(403, "Завершить показ можно на компьютере с приложением")
+        app.state.finish_show()
+        return {"ok": True}
+
+    @app.post("/api/admin/experiment/office/frames", dependencies=[Depends(require_admin)])
+    def api_office_frames(body: OfficeSampleIn):
+        from ..edinburgh_preview import inspect_slot
+
+        if not research_lock.acquire(blocking=False):
+            raise HTTPException(409, "Дождитесь завершения предыдущей проверки")
+        try:
+            data = inspect_slot(body.day, body.slot)
+            return JSONResponse(data, headers={"Cache-Control": "no-store, private"})
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except (ImportError, OSError) as exc:
+            raise HTTPException(503, "Проверьте установку видеомодуля и доступ к архиву") from exc
+        finally:
+            research_lock.release()
+
+    @app.post("/api/admin/experiment/office", dependencies=[Depends(require_admin)])
+    def api_office_replay():
+        from ..edinburgh_check import verify
+
+        if not research_lock.acquire(blocking=False):
+            raise HTTPException(409, "Дождитесь завершения предыдущего расчёта")
+        try:
+            return verify()
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        finally:
+            research_lock.release()
 
     @app.post("/api/admin/experiment/check", dependencies=[Depends(require_admin)])
     def api_replay(period: int = Query(7, ge=0, le=7), refit: bool = False):

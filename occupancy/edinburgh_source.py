@@ -75,8 +75,10 @@ def split_ranges(body, content_type, content_range, spans, length):
 
 class Archive:
     """Один последовательный сеанс, без временных файлов и без переходов на другие сайты."""
-    def __init__(self, session):
+    def __init__(self, session, *, transfer_limit=MAX_TRANSFER, attempts=3):
         self.session = session
+        self.transfer_limit = transfer_limit
+        self.attempts = attempts
         self.used = 0
         self.calls = 0
 
@@ -88,8 +90,8 @@ class Archive:
         headers = {"Accept-Encoding": "identity", "User-Agent": "OccupancyStudy/1.0 (non-commercial research)"}
         if spans:
             headers["Range"] = "bytes=" + ",".join(f"{a}-{b}" for a, b in spans)
-        for attempt in range(3):
-            require(self.used + limit <= MAX_TRANSFER, "Лимит трафика. Остановлено без загрузки видео")
+        for attempt in range(self.attempts):
+            require(self.used + limit <= self.transfer_limit, "Лимит трафика. Остановлено без загрузки видео")
             try:
                 self.calls += 1
                 with self.session.get(BASE + path, headers=headers, stream=True,
@@ -108,16 +110,18 @@ class Archive:
                     return split_ranges(bytes(buffer), response.headers.get("Content-Type", ""),
                                         response.headers.get("Content-Range", ""), spans, length)
             except requests.RequestException as exc:
-                if attempt == 2 or (exc.response is not None and exc.response.status_code < 500):
+                if attempt + 1 >= self.attempts or (exc.response is not None and exc.response.status_code < 500):
                     raise
                 time.sleep(2 ** (attempt + 1))
 
-    def metadata(self, path, key):
+    def metadata(self, path, key, fingerprint=None):
         data = self.read(path)
+        digest = sha256(data).hexdigest()
+        require(fingerprint is None or digest == fingerprint, "Метаданные архива изменились")
         require(data.startswith(b"MATLAB 5.0 MAT-file"), "Ожидались метаданные MATLAB 5")
         mat = loadmat(BytesIO(data), variable_names=[key])
         require(key in mat, "Отсутствует поле разметки")
-        return mat[key].ravel(), sha256(data).hexdigest()
+        return mat[key].ravel(), digest
 
     def video_index(self, path):
         (hdr,), length = self.read(path, [(0, 511)])
@@ -174,15 +178,19 @@ def sample_slots(seconds):
             yield slot, take
 
 
-def count_frame(raw, detector):
+def detect_frame(raw, detector):
     import cv2
     require(raw[:4] == b"00dc" and struct.unpack_from("<I", raw, 4)[0] == len(raw) - 8
             and raw[8:10] == b"\xff\xd8", "Заказанный кадр не совпал с индексом")
     image = cv2.imdecode(np.frombuffer(raw, np.uint8, offset=8), cv2.IMREAD_COLOR)
     require(image is not None and image.shape[:2] == (720, 1280), "Неверный размер кадра")
-    detections = detector.detect(image)
+    return detector.detect(image)
+
+
+def count_detections(detections):
     return [count_by_zone((d for d in detections if d.confidence >= threshold),
                           [ZONE], 1280, 720, "center")[0] for threshold in GRID]
+
 
 def measure_day(archive, day, detector):
     require(1 <= day <= len(DATES), "Можно читать только офис 1")
@@ -213,7 +221,7 @@ def measure_day(archive, day, detector):
             for k in range(len(take)):
                 raw = frames[j * len(OFFSETS) + k]
                 digest.update(raw)
-                counts.append(count_frame(raw, detector))
+                counts.append(count_detections(detect_frame(raw, detector)))
             counts = np.array(counts, dtype=int)
             sampled = target[take]
             good = sampled >= 0
@@ -234,6 +242,9 @@ def measure_day(archive, day, detector):
 
 def collect(weights, output=OUTPUT, resume=False):
     """Сохраняется один небольшой файл сумм. При продолжении перечитываются лишь незаконченные даты."""
+    import os
+
+    os.environ.setdefault("YOLO_OFFLINE", "true")
     import ultralytics
 
     digest = sha256(weights.read_bytes()).hexdigest()

@@ -235,9 +235,10 @@ async function loadLocal(){
 async function showDataset(mode){
   set=mode;
   toggleGroup($('datasets'),mode);
-  ['local','gym','mall','offices','csv'].forEach(k=>$(k).hidden=k!==mode);
+  ['local','gym','room','mall','offices','csv'].forEach(k=>$(k).hidden=k!==mode);
   setMessage($('model-error'),'');
   try{
+    if(mode==='room')await window.loadOfficeStudy();
     if(mode==='local')await loadLocal();
     if(mode==='offices')await loadOffices();
     if(mode==='mall'){
@@ -266,8 +267,13 @@ $('example').onchange=e=>syncDay(e.target);
 $('weight-date').onchange=e=>syncDay(e.target);
 $('baseline').onchange=renderTrace;
 $('metrics-csv').onclick=exportMetrics;
-view=['#replay','#method','#visits'].includes(location.hash)?location.hash.slice(1):'rank';
-set=['#mall','#local','#offices','#csv'].includes(location.hash)?location.hash.slice(1):'gym';
+function openResearchLink(){
+  view=['#replay','#method','#visits'].includes(location.hash)?location.hash.slice(1):'rank';
+  const mode=['#mall','#local','#offices','#csv','#room'].includes(location.hash)?location.hash.slice(1):'gym';
+  if(mode!=='room'&&$('ed-stage').open)$('ed-stage').close();
+  showDataset(mode);
+}
 bindGroup('datasets',set,m=>{window.history.replaceState(null,'','#'+(m==='gym'?view:m));showDataset(m);});
 bindGroup('views',view,v=>{view=v;window.history.replaceState(null,'','#'+v);renderGym();});
-showDataset(set);
+window.addEventListener('hashchange',openResearchLink);
+openResearchLink();

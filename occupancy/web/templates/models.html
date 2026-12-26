@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Эксперимент{% endblock %}
-{% block styles %}<link rel="stylesheet" href="/static/css/research.css">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/research.css"><link rel="stylesheet" href="/static/css/edinburgh.css">{% endblock %}
 {% block content %}
 <header class="head">
  <div><h1>Проверка точности</h1><p>Как хорошо система считает людей и предсказывает загрузку</p></div>
@@ -8,12 +8,14 @@
 </header>
 <div id="datasets" class="tabs mb">
  <button data-value="gym">Прогноз Campus Gym</button>
+ <button data-value="room">Один офис</button>
  <button data-value="offices">Офисы AAU</button>
  <button data-value="mall">Детектор Mall</button>
  <button data-value="csv">Свой CSV</button>
  <button data-value="local">{{ 'Модели демо' if workspace=='demo' else 'Модели зон' }}</button>
 </div>
 <div class="msg" id="model-error" role="alert"></div>
+<div id="room" hidden>{% include "edinburgh.html" %}</div>
 <div id="gym" class="stack" hidden>
  <section class="panel">
   <div class="panel-head" id="gym-head">
@@ -247,6 +249,9 @@
 <script src="/static/vendor/chart.umd.js"></script>
 <script src="/static/js/plots.js"></script>
 <script src="/static/js/checks.js"></script>
+<script src="/static/js/office-proof.js"></script>
+<script src="/static/js/office-screen.js"></script>
+<script src="/static/js/edinburgh.js"></script>
 <script src="/static/js/models.js"></script>
 {% if admin %}<script src="/static/js/csv.js"></script>{% endif %}
 {% endblock %}

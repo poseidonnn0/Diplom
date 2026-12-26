@@ -31,16 +31,25 @@
         {{ link('/', 'dashboard', 'Обзор', 'grid') }}
         {{ link('/history', 'history', 'История', 'history') }}
         {{ link('/models', 'models', 'Эксперимент', 'chart') }}
+        {{ link('/office', 'office', 'Один офис', 'scan') }}
         <span class="nav-head">Управление</span>
         {{ link('/admin', 'admin', 'Камера и зоны', 'camera') }}
         {{ link('/admin/tests', 'trials', 'Сбор данных', 'signal') }}
       </nav>
       <div class="rail-foot">
+        {% if active != 'login' %}<button class="nav-link" type="button" id="snapshot-open" aria-haspopup="dialog" title="Снимок страницы, Alt+Shift+S"><i data-ico="camera"></i>Снимок экрана</button>{% endif %}
         {{ link('/guide', 'guide', 'Как пользоваться', 'book') }}
+        {% if active == 'office' %}
+        <div class="rail-info">
+          <div class="row"><i data-ico="calendar"></i><strong>Архив офиса</strong></div>
+          <p>Эдинбург, 2016 год</p>
+        </div>
+        {% else %}
         <div class="rail-info">
           <div class="row"><i data-ico="{{ 'box' if workspace=='demo' else 'camera' }}"></i><strong>{{ "Демо" if workspace=="demo" else "Тестовый ролик" if workspace=="sample" else "Рабочая база" }}</strong></div>
           <p>{{ "Имитация в памяти" if workspace=="demo" else "Данные в памяти" if workspace=="sample" else "Локальный режим" }}</p>
         </div>
+        {% endif %}
         {% if admin %}<form method="post" action="/admin/logout"><button class="nav-link" type="submit"><i data-ico="logout"></i>Выйти из админки</button></form>{% endif %}
       </div>
     </div>
@@ -50,7 +59,30 @@
   </main>
   <div id="toast" role="status" hidden></div>
   <dialog id="explain"><button class="icon-button close" data-ico="close" aria-label="Закрыть"></button><h2></h2><p></p><button class="btn primary" type="button">Понятно</button></dialog>
+  {% if active != 'login' %}
+  <dialog id="snapshot" aria-labelledby="snapshot-title">
+    <div class="panel-head">
+      <div><h2 id="snapshot-title">Снимок приложения</h2>
+        <p class="note">В кадр входит только страница «Простора». Проверьте изображение перед сохранением.</p>
+      </div>
+      <button type="button" class="icon-button" id="snapshot-exit" data-ico="close" aria-label="Закрыть"></button>
+    </div>
+    <div class="row">
+      <div class="tabs" id="snapshot-view">
+        <button type="button" data-value="visible">Текущий экран</button>
+        <button type="button" data-value="full">Вся страница</button>
+      </div>
+      <label class="check"><input type="checkbox" id="snapshot-menu" checked>С меню</label>
+    </div>
+    <div class="snapshot-paper"><img hidden id="snapshot-image" alt="Предпросмотр снимка экрана"></div>
+    <div class="panel-head">
+      <span id="snapshot-status" role="status"></span>
+      <button class="btn primary" type="button" id="snapshot-save" disabled><i data-ico="download"></i>Сохранить PNG</button>
+    </div>
+  </dialog>
+  {% endif %}
   <script src="/static/js/app.js"></script>
+  {% if active != 'login' %}<script src="/static/js/snapshot.js"></script>{% endif %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

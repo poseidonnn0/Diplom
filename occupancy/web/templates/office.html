@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Один офис в Эдинбурге{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/edinburgh.css">{% endblock %}
+{% block content %}
+<div class="head">
+ <div><h1>Один офис</h1><p>Научный эксперимент по архивным записям одной камеры</p></div>
+ <div class="row">
+  <a href="/guide#office" class="btn"><i data-ico="book"></i>Как показать результат</a>
+  {% if admin and can_finish %}<button class="btn" type="button" id="office-stop"><i data-ico="stop"></i>Остановить сервер</button>{% endif %}
+ </div>
+</div>
+<div id="office-error" class="msg" role="alert"></div>
+{% include "edinburgh.html" %}
+{% if admin and can_finish %}
+<dialog id="office-confirm" aria-labelledby="office-confirm-title">
+ <h2 id="office-confirm-title">Завершить показ?</h2>
+ <p>Приложение остановится во всех вкладках на этом порту. Временные замеры и настройки будут очищены. Архивные результаты и скачанные файлы сохранятся.</p>
+ <div class="row">
+  <button type="button" id="office-cancel" class="btn" autofocus>Вернуться</button>
+  <button type="button" id="office-end" class="btn primary">Остановить сервер</button>
+ </div>
+</dialog>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="/static/js/office-proof.js"></script>
+<script src="/static/js/office-screen.js"></script>
+<script src="/static/js/edinburgh.js"></script>
+<script>
+loginReady.then(()=>window.loadOfficeStudy()).catch(error=>setMessage($('office-error'),error.message,'error'));
+if($('office-stop')){
+  const notice=$('office-confirm');
+  $('office-stop').onclick=()=>notice.showModal();
+  $('office-cancel').onclick=()=>notice.close();
+  $('office-end').onclick=async()=>{
+    $('office-end').disabled=true;
+    try{
+      await api('/api/admin/experiment/office/finish',{method:'POST',headers:{'X-Prostor-Action':'finish-office'}});
+      notice.querySelector('h2').textContent='Показ завершён';
+      notice.querySelector('p').textContent='Можно закрыть эту вкладку. Для нового запуска откройте start-office.cmd.';
+      notice.querySelector('.row').remove();
+      $('office-study').remove();
+      $('office-stop').remove();
+      $('office-error').replaceChildren('Показ завершён. Для нового запуска откройте start-office.cmd.');
+      $('office-error').className='notice';
+    }catch(error){
+      notice.close();$('office-end').disabled=false;toast(error.message);
+    }
+  };
+}
+</script>
+{% endblock %}

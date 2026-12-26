@@ -36,7 +36,7 @@ def cmd_serve(args) -> None:
         import urllib.request
         import webbrowser
 
-        if args.host == "127.0.0.1" and (args.command in ("sample", "demo") or not app.state.manager.settings.admin_password):
+        if args.host == "127.0.0.1" and (args.command in ("sample", "demo", "office") or not app.state.manager.settings.admin_password):
             app.state.local_login = secrets.token_urlsafe(24)
 
         def open_when_ready():
@@ -46,14 +46,23 @@ def cmd_serve(args) -> None:
                     with urllib.request.urlopen(url + "/api/health", timeout=1) as response:
                         if response.status == 200 and json.load(response).get("instance") == app.state.instance:
                             fragment = "#local=" + app.state.local_login if app.state.local_login else ""
-                            webbrowser.open(url + fragment)
+                            webbrowser.open(url + ("/office" if args.command == "office" else "") + fragment)
                             return
                 except (OSError, ValueError, AttributeError):
                     pass
                 time.sleep(0.5)
 
         threading.Thread(target=open_when_ready, daemon=True).start()
-    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+    if args.command == "office":
+        server = uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.port, log_level="info"))
+
+        def finish_show():
+            server.should_exit = True
+
+        app.state.finish_show = finish_show
+        server.run()
+    else:
+        uvicorn.run(app, host=args.host, port=args.port, log_level="info")
 
 
 def cmd_sample(args) -> None:
@@ -69,11 +78,11 @@ def cmd_sample(args) -> None:
     cmd_serve(args)
 
 
-def prepare_demo():
+def prepare_demo(*, source="demo"):
     """Временная имитация. Данные и модели не пишутся на диск."""
     os.environ["OCC_DATABASE_URL"] = "sqlite:///:memory:"
     os.environ["OCC_WORKSPACE"] = "demo"
-    os.environ["OCC_SOURCE"] = "demo"
+    os.environ["OCC_SOURCE"] = source
     os.environ["OCC_RECORD_COUNTS"] = "false"
     os.environ["OCC_ARTIFACTS_DIR"] = "data/models/demo"
     from .db import init_db
@@ -88,6 +97,13 @@ def prepare_demo():
 def cmd_demo(args) -> None:
     prepare_demo()
     args.host, args.source = "127.0.0.1", "demo"
+    cmd_serve(args)
+
+
+def cmd_office(args) -> None:
+    """Архив в разделе «Один офис». Остальные экраны используют отдельный пример в памяти."""
+    prepare_demo(source="off")
+    args.host, args.source = "127.0.0.1", "off"
     cmd_serve(args)
 
 
@@ -235,6 +251,11 @@ def build_parser() -> argparse.ArgumentParser:
     preview.add_argument("--open", action=argparse.BooleanOptionalAction, dest="open_browser", help="открыть браузер")
     preview.add_argument("--port", type=int, default=8000)
     preview.set_defaults(func=cmd_demo)
+
+    office = sub.add_parser("office", help="открыть эксперимент на одной камере без фонового сбора")
+    office.add_argument("--open", action=argparse.BooleanOptionalAction, dest="open_browser", help="открыть браузер")
+    office.add_argument("--port", type=int, default=8003)
+    office.set_defaults(func=cmd_office)
 
     sample = sub.add_parser("sample", help="показать детекцию на тестовом видео в отдельной базе")
     sample.add_argument("--open", action=argparse.BooleanOptionalAction, dest="open_browser", help="открыть браузер")
