@@ -1,16 +1,19 @@
 {% extends "base.html" %}
-{% block title %}Вход — Загруженность помещений{% endblock %}
+{% block title %}Вход{% endblock %}
 {% block content %}
-<div class="login">
-  <h1>Управление</h1>
-  <p class="sub" style="color:var(--moss);margin-top:8px">Настройка источника, зон и переобучение моделей доступны администратору.</p>
-  <form method="post" action="/admin/login">
-    <label class="f">Пароль администратора
-      <input type="password" name="password" autocomplete="current-password" required autofocus>
-    </label>
-    <button class="btn" type="submit">Войти</button>
-    {% if error %}<p class="msg err" role="alert">{{ error }}</p>{% endif %}
+<div class="auth">
+ <section class="panel">
+  <span class="bigicon" data-ico="lock"></span>
+  <h1>Администрирование</h1>
+  <p>Откройте окно, в котором запустили приложение. Скопируйте значение после слов «Пароль администратора на этот запуск».</p>
+  <form method="post" action="/admin/login" class="stack">
+    <input type="hidden" name="target" value="{{ target or '/admin' }}">
+    <label>Пароль<input type="password" name="password" required autofocus autocomplete="current-password"></label>
+    {% if error %}<p role="alert" class="msg error">{{ error }}</p>{% endif %}
+    <button class="btn primary">Войти</button>
   </form>
-  <p class="note" style="margin-top:16px">Пароль задаётся переменной OCC_ADMIN_PASSWORD. Если она не задана, пароль печатается в консоли при запуске.</p>
+  <p class="note">После перезапуска у приложения новый пароль, если вы не задали постоянный в файле <code>.env</code>.</p>
+  <a href="/guide#access">Помощь со входом</a>
+ </section>
 </div>
 {% endblock %}

@@ -21,7 +21,7 @@ def admin(client):
     return client
 
 
-@pytest.mark.parametrize("path", ["/", "/history", "/models", "/admin"])
+@pytest.mark.parametrize("path", ["/", "/history", "/models", "/admin", "/admin/tests", "/guide"])
 def test_pages_open(client, path):
     response = client.get(path)
     assert response.status_code == 200
@@ -125,11 +125,16 @@ def test_demo_cannot_replace_video_and_public_errors_are_redacted(admin, zones, 
 
 def test_archived_experiment_has_independent_selection_and_test(client):
     data = client.get("/static/gym.json").json()
-    assert len(data["windows"]) == 3
+    assert len(data["windows"]) == 8
+    assert all(a["end"] < b["start"] for a, b in zip(data["windows"], data["windows"][1:]))
     for window in data["windows"]:
         assert window["start"] < window["selection_start"] < window["calibration_start"] < window["test_start"]
         scores = window["models"]
-        assert {"lstm", "gru", "weekly_profile", "seasonal_naive", "gradient_boosting", "horizon_blend"} == set(scores)
+        assert {"lstm", "gru", "weekly_profile", "seasonal_naive", "gradient_boosting", "horizon_blend",
+                "adaptive", "scaled_profile", "sarima", "tcn", "transformer", "calendar_boost",
+                "context_boost"} == set(scores)
+        assert len(window["actual"]) == 7 and all(len(r) == 96 for r in window["actual"])
+        assert all(len(m["radii"]) == 96 and len(m["traces"]) == 7 for m in scores.values())
         assert window["selected"] == min(scores, key=lambda name: scores[name]["selection_mae"])
         assert len({m["pairs"] for m in scores.values()}) == 1
         assert all(0 <= m["coverage"] <= 1 for m in scores.values())
@@ -140,6 +145,9 @@ def test_launch_modes_are_isolated(monkeypatch, tmp_path):
     from occupancy import cli, config, db
 
     monkeypatch.chdir(tmp_path)
+    # Команды выставляют переменные запуска. Исключаем влияние на остальные тесты.
+    for key in ("WORKSPACE", "SOURCE", "RECORD_COUNTS", "VIDEO_LOOP", "ARTIFACTS_DIR", "WEIGHTS"):
+        monkeypatch.setenv("OCC_" + key, "false" if key in {"RECORD_COUNTS", "VIDEO_LOOP"} else "")
     monkeypatch.setenv("OCC_VIDEO_URL", "0")
     monkeypatch.setenv("OCC_DATABASE_URL", "sqlite:///real.db")
     monkeypatch.setattr(cli, "cmd_train", lambda args: None)
@@ -159,8 +167,9 @@ def test_launch_modes_are_isolated(monkeypatch, tmp_path):
         finally:
             db.reset_engine()
             config.reset_settings()
-    assert launched[0] == ("127.0.0.1", 8001, "sqlite:///data/sample.db",
+    assert launched[0] == ("127.0.0.1", 8001, "sqlite:///:memory:",
                            {"mode": "video", "url": "data/samples/test_video.mp4"})
-    assert launched[1][0:3] == ("127.0.0.1", 8000, "sqlite:///data/demo.db")
+    assert launched[1][0:3] == ("127.0.0.1", 8000, "sqlite:///:memory:")
     assert launched[1][3]["mode"] == "demo"
     assert not (tmp_path / "real.db").exists()
+    assert not list(tmp_path.rglob("*.db*"))

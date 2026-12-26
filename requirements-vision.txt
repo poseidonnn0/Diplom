@@ -1,6 +1,4 @@
-# Видеоаналитика (детекция людей) и нейросетевая модель прогноза.
-# Для обучения на видеокарте сначала поставьте torch с поддержкой CUDA:
-#   pip install torch --index-url https://download.pytorch.org/whl/cu124
+# Видеоаналитика и нейросетевые модели прогноза. Подходит для работы на CPU.
 -r requirements.txt
 torch>=2.2
 ultralytics>=8.3

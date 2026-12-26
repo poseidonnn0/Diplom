@@ -105,7 +105,12 @@ def overview(session: Session, settings: Settings, live: dict, now: datetime) ->
     return {
         "now": to_local(now, settings.timezone).strftime("%d.%m.%Y %H:%M"),
         "zones": cards,
-        "total": sum(known) if known else None,
+        "total": sum(known) if known and len(known) == len(cards) else None,
+        "known": len(known),
+        "workspace": settings.workspace,
+        "timezone": settings.timezone,
+        "coverage": settings.interval_coverage,
+        "local_day": to_local(now, settings.timezone).strftime("%d.%m"),
         "capacity": sum(zone.capacity for zone in zones),
         "source": {"mode": live.get("mode"), "state": live.get("state"), "error": "Источник временно недоступен" if live.get("error") else None},
         "model": {"title": run.title, "trained": to_local(run.created_at, settings.timezone).strftime("%d.%m.%Y %H:%M")}
@@ -121,7 +126,10 @@ def timeline(session: Session, zone: Zone, settings: Settings, now: datetime, ba
     start = end - timedelta(hours=back_hours)
     counts = load_counts(session, zone.id, start=start, end=end)
     observed = counts.resample(f"{freq}min").mean() if not counts.empty else pd.Series(dtype=float)
-    forecast = {row.ts: row for row in latest_forecast(session, zone.id) if row.ts >= end}
+    run = active_run(session)
+    issued = latest_forecast(session, zone.id)
+    forecast = {row.ts: row for row in issued if row.ts >= end and run and row.run_id == run.id
+                and now - timedelta(minutes=2 * settings.forecast_refresh_minutes) <= row.created_at <= now}
     last = max(forecast) if forecast else end
     labels, days, fact, yhat, lo, hi = [], [], [], [], [], []
     moment = start
@@ -142,6 +150,7 @@ def timeline(session: Session, zone: Zone, settings: Settings, now: datetime, ba
         "now_index": int((end - start) / step),
         "freq_minutes": freq,
         "has_forecast": bool(forecast),
+        "issued": to_local(issued[0].created_at, settings.timezone).strftime("%H:%M") if forecast else None,
     }
 
 

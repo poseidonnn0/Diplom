@@ -1,17 +1,20 @@
 """Подключение к базе данных и первичное наполнение."""
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from threading import RLock
 from pathlib import Path
 from typing import Iterator, Optional
 
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from .config import get_settings
 from .models import Base, Zone
 
+_memory_lock = RLock()
 _engine: Optional[Engine] = None
 _factory: Optional[sessionmaker] = None
 
@@ -22,6 +25,13 @@ DEFAULT_ZONES = [
     {"name": "Третья зона", "x1": 2 / 3, "x2": 1.0, "capacity": 10, "color": "#6FA8F5"},
 ]
 
+# Зоны локального ролика соответствуют его ракурсу. Личные камеры их не наследуют.
+SAMPLE_ZONES = [
+    dict(name="Слева", capacity=6, x1=.01, y1=.47, x2=.34, y2=.93, color="#26D2AE"),
+    dict(name="У скамьи", capacity=5, x1=.34, y1=.49, x2=.58, y2=.92, color="#FFB23E"),
+    dict(name="Проход", capacity=8, x1=.58, y1=.12, x2=.98, y2=.97, color="#9594FF"),
+]
+
 
 def get_engine() -> Engine:
     global _engine, _factory
@@ -30,7 +40,9 @@ def get_engine() -> Engine:
         kwargs = {}
         if url.startswith("sqlite"):
             kwargs["connect_args"] = {"check_same_thread": False}
-            if ":memory:" not in url:
+            if ":memory:" in url:
+                kwargs["poolclass"] = StaticPool
+            else:
                 Path(url.split("///", 1)[1]).parent.mkdir(parents=True, exist_ok=True)
         _engine = create_engine(url, **kwargs)
         if url.startswith("sqlite"):
@@ -59,15 +71,18 @@ def reset_engine() -> None:
 def session_scope() -> Iterator[Session]:
     get_engine()
     assert _factory is not None
-    session = _factory()
-    try:
-        yield session
-        session.commit()
-    except Exception:
-        session.rollback()
-        raise
-    finally:
-        session.close()
+    # У изолированного SQLite в ОЗУ одно соединение на все потоки.
+    guard = _memory_lock if isinstance(_engine.pool, StaticPool) else nullcontext()
+    with guard:
+        session = _factory()
+        try:
+            yield session
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
 
 
 def init_db(seed_zones: bool = True) -> None:
@@ -77,5 +92,10 @@ def init_db(seed_zones: bool = True) -> None:
         return
     with session_scope() as session:
         if session.scalar(select(Zone.id).limit(1)) is None:
-            for position, spec in enumerate(DEFAULT_ZONES):
-                session.add(Zone(y1=0.0, y2=1.0, position=position, **spec))
+            workspace = get_settings().workspace
+            for position, spec in enumerate(SAMPLE_ZONES if workspace == "sample" else DEFAULT_ZONES):
+                values = {"y1": 0.0, "y2": 1.0, **spec}
+                if workspace == "demo":
+                    values["name"] = ("Общий зал", "Тихая зона", "Переговорная")[position]
+                    values["color"] = ("#5B51D9", "#11927C", "#DF874E")[position]
+                session.add(Zone(position=position, **values))

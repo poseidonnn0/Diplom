@@ -3,7 +3,9 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
+
+from pydantic import Field
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -20,13 +22,16 @@ class Settings(BaseSettings):
     timezone: str = "Europe/Kaliningrad"
 
     # Сбор подсчётов: off, demo или video
-    source: str = "off"
+    source: Literal["off", "demo", "video"] = "off"
+    workspace: Literal["local", "demo", "sample"] = "local"  # demo и sample живут в памяти до завершения процесса
+    record_counts: bool = False  # явное согласие на запись чисел с рабочего источника
+    retention_days: int = Field(default=49, ge=1, le=90)
     video_url: str = "data/samples/test_video.mp4"
     video_loop: bool = True
     weights: str = "yolov8n.pt"
-    confidence: float = 0.5
-    sample_seconds: float = 3.0
-    anchor: str = "center"  # center или bottom: какой точкой рамки человек относится к зоне
+    confidence: float = Field(default=.5, ge=.05, le=.95)
+    sample_seconds: float = Field(default=3, ge=.25, le=900)
+    anchor: Literal["center", "bottom"] = "center"  # center или bottom: какой точкой рамки человек относится к зоне
 
     # Прогноз
     freq_minutes: int = 15

@@ -1,5 +1,6 @@
 from datetime import datetime
 
+import pytest
 from sqlalchemy import select
 
 from occupancy.db import session_scope
@@ -37,3 +38,22 @@ def test_demo_collector_gives_plausible_counts(env, zones):
     assert all(0 <= day_counts[zone.id] <= zone.capacity + 2 for zone in zones)
     assert sum(day_counts.values()) > 0
     assert collector.sample(night) == {zone.id: 0 for zone in zones}
+
+
+def test_recording_bound_to_camera_and_no_link_in_settings(env, zones):
+    from occupancy.models import Setting
+    from occupancy.vision.collector import CollectorManager
+
+    env.record_counts = True
+    m = CollectorManager(env)
+    with pytest.raises(ValueError, match="ролика"):
+        m.validate("video", "example.mp4")
+    source = "rtsp://private-user:secret@camera.invalid/first"
+    m.validate("video", source)
+    with session_scope() as db:
+        assert "secret" not in str(db.get(Setting, "video_source").value)
+    save_observations([(datetime(2026, 1, 1), zones[0].id, 2, 1)], "video")
+    m.validate("video", source)
+    with pytest.raises(ValueError, match="совпадение камер"):
+        m.validate("video", "rtsp://camera.invalid/other")
+    assert m.config()["mode"] == "off"

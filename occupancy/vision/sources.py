@@ -15,7 +15,7 @@ def describe_source(url: str) -> str:
     return "file"
 
 
-def open_capture(url: str):
+def open_capture(url: str, open_timeout_ms: int = 8000):
     """Открыть источник через OpenCV. Возвращает cv2.VideoCapture."""
     import cv2
 
@@ -24,7 +24,9 @@ def open_capture(url: str):
         backend = cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY
         return cv2.VideoCapture(int(url), backend)
     if kind == "stream":
-        return cv2.VideoCapture(url, cv2.CAP_FFMPEG)
+        return cv2.VideoCapture(url, cv2.CAP_FFMPEG, [
+            cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, open_timeout_ms, cv2.CAP_PROP_READ_TIMEOUT_MSEC, 7000,
+        ])
     return cv2.VideoCapture(url)
 
 
@@ -61,7 +63,7 @@ class FrameGrabber(threading.Thread):
         while not self._halt.is_set():
             cap = open_capture(self.url)
             if not cap.isOpened():
-                self.error = f"Не удалось открыть источник: {self.url}"
+                self.error = "Не удалось открыть источник"
                 cap.release()
                 self._halt.wait(delay)
                 delay = min(delay * 2, 30.0)

@@ -396,18 +396,31 @@ class LSTMNetwork(RecurrentNetwork):
 
 def candidates(horizon: int = 96, include_neural: bool = True) -> Dict[str, Callable[[], Forecaster]]:
     """Модели, которые участвуют в сравнении. Нейросети добавляются, если установлен torch."""
+    from .advanced import PatchTransformer, Sarima, TemporalConv
+    from .adaptive import AdaptiveBlend, ScaledProfile
+
     registry: Dict[str, Callable[[], Forecaster]] = {
         SeasonalNaive.name: SeasonalNaive,
         WeeklyProfile.name: WeeklyProfile,
         GradientBoosting.name: GradientBoosting,
         HorizonBlend.name: HorizonBlend,
+        Sarima.name: Sarima,
+        ScaledProfile.name: ScaledProfile,
+        AdaptiveBlend.name: lambda: AdaptiveBlend(horizon=horizon),
     }
     if include_neural and torch_available():
         registry[RecurrentNetwork.name] = lambda: RecurrentNetwork(horizon=horizon)
         registry[LSTMNetwork.name] = lambda: LSTMNetwork(horizon=horizon)
+        registry[TemporalConv.name] = lambda: TemporalConv(horizon=horizon)
+        registry[PatchTransformer.name] = lambda: PatchTransformer(horizon=horizon)
     return registry
 
 
 def model_titles() -> Dict[str, str]:
-    classes: List[type] = [SeasonalNaive, WeeklyProfile, GradientBoosting, HorizonBlend, RecurrentNetwork, LSTMNetwork]
+    from .advanced import CalendarBoost, ContextBoost, PatchTransformer, Sarima, TemporalConv
+    from .adaptive import AdaptiveBlend, ScaledProfile
+
+    classes: List[type] = [SeasonalNaive, WeeklyProfile, GradientBoosting, HorizonBlend, RecurrentNetwork,
+                           LSTMNetwork, Sarima, TemporalConv, PatchTransformer, CalendarBoost, ContextBoost,
+                           ScaledProfile, AdaptiveBlend]
     return {cls.name: cls.title for cls in classes}

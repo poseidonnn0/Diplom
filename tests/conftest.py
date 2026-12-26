@@ -12,6 +12,10 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("OCC_ARTIFACTS_DIR", str(tmp_path / "models"))
     monkeypatch.setenv("OCC_ADMIN_PASSWORD", "secret")
     monkeypatch.setenv("OCC_SOURCE", "off")
+    monkeypatch.setenv("OCC_WORKSPACE", "local")
+    monkeypatch.setenv("OCC_VIDEO_URL", "data/samples/test_video.mp4")
+    monkeypatch.setenv("OCC_RECORD_COUNTS", "false")
+    monkeypatch.setenv("OCC_SECRET_KEY", "for-tests")
     monkeypatch.setenv("OCC_TIMEZONE", "Europe/Kaliningrad")
     from occupancy import config, db
 

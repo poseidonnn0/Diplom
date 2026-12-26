@@ -82,7 +82,8 @@ def test_recurrent_network_trains_and_survives_pickling(demo_data, network):
 
 def test_candidates_registry():
     names = set(candidates(include_neural=False))
-    assert names == {"seasonal_naive", "weekly_profile", "gradient_boosting", "horizon_blend"}
+    assert names == {"seasonal_naive", "weekly_profile", "gradient_boosting", "horizon_blend",
+                     "sarima", "scaled_profile", "adaptive"}
 
 
 def test_intervals_reach_requested_coverage():

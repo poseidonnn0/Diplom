@@ -24,3 +24,7 @@ runs/
 data/*.db-wal
 data/*.db-shm
 data/yolo/
+data/study/
+data/inputs/
+data/checkpoints/
+.coverage

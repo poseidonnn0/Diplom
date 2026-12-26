@@ -3,12 +3,12 @@ from __future__ import annotations
 
 import logging
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from statistics import median
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from ..config import Settings
 from ..db import session_scope
@@ -57,19 +57,24 @@ class MinuteAggregator:
         return rows
 
 
-def save_observations(rows: List[Row], source: str) -> None:
+def save_observations(rows: List[Row], source: str, days: Optional[int] = None) -> None:
     """Записать минутные значения. Повторная запись той же минуты обновляет строку."""
     if not rows:
         return
     with session_scope() as session:
+        if days:
+            cutoff = max(r[0] for r in rows) - timedelta(days=days)
+            session.execute(delete(Observation).where(Observation.source == source, Observation.ts < cutoff))
         for ts, zone_id, count, samples in rows:
             existing = session.scalar(
                 select(Observation).where(Observation.zone_id == zone_id, Observation.ts == ts)
             )
             if existing is None:
                 session.add(Observation(zone_id=zone_id, ts=ts, count=count, samples=samples, source=source))
+            elif existing.source == source:
+                existing.count, existing.samples = count, samples
             else:
-                existing.count, existing.samples, existing.source = count, samples, source
+                raise ValueError("У этой зоны уже есть наблюдение другого источника")
 
 
 def load_zones() -> List[ZoneRect]:
@@ -97,6 +102,9 @@ class BaseCollector(threading.Thread):
         self._aggregator = MinuteAggregator()
         self._zones: List[ZoneRect] = []
         self._zones_loaded: Optional[datetime] = None
+        self._record = settings.record_counts or (
+            ":memory:" in settings.database_url and settings.workspace in ("demo", "sample")
+        )
 
     # --- переопределяется в наследниках ---
     def prepare(self) -> None:
@@ -142,12 +150,17 @@ class BaseCollector(threading.Thread):
                 log.exception("Ошибка при обработке кадра")
                 self.state, self.error = "error", str(exc)
                 counts = None
+            if self._halt.is_set():
+                break
             if counts is not None:
                 self.state, self.error = "running", None
                 self.last_counts, self.last_update = counts, now
-                save_observations(self._aggregator.add(now, counts), self.source_name)
+                if self._record:
+                    save_observations(self._aggregator.add(now, counts), self.source_name,
+                                      max(1, min(90, self.settings.retention_days)))
             self._halt.wait(self.settings.sample_seconds)
-        save_observations(self._aggregator.flush(), self.source_name)
+        if self._record:
+            save_observations(self._aggregator.flush(), self.source_name, max(1, min(90, self.settings.retention_days)))
         self.close()
         self.state = "stopped"
 
@@ -181,12 +194,15 @@ class VideoCollector(BaseCollector):
         self._grabber = None
         self._detector = None
         self._seen_frame = -1
+        self.latest_preview = None
 
     def prepare(self) -> None:  # pragma: no cover - требует OpenCV и весов нейросети
         from .detector import PersonDetector
         from .sources import FrameGrabber
 
-        self._detector = PersonDetector(self.settings.weights, self.settings.confidence)
+        # Сохраняем в текущем кадре всех кандидатов. Редактор применит порог
+        # заново к тем же точкам, без перемотки и повторного открытия камеры.
+        self._detector = PersonDetector(self.settings.weights, .05)
         self._grabber = FrameGrabber(self.url, loop=self.settings.video_loop)
         self._grabber.start()
 
@@ -200,8 +216,15 @@ class VideoCollector(BaseCollector):
         height, width = frame.shape[:2]
         self.frame_size = (width, height)
         zones = self.zones(now)
-        detections = self._detector.detect(frame)
+        candidates = self._detector.detect(frame)
+        detections = [d for d in candidates if d.confidence > self.settings.confidence]
         counts = count_by_zone(detections, zones, width, height, self.settings.anchor)
+        from ..field.frames import encode
+        from .zones import anchor_point
+        points = [{"x": x / width, "y": y / height, "score": d.confidence,
+                   "rect": [d.x1 / width, d.y1 / height, d.x2 / width, d.y2 / height]}
+                  for d in candidates for x, y in (anchor_point(d, self.settings.anchor),)]
+        self.latest_preview = encode(frame, points, int(now.replace(tzinfo=timezone.utc).timestamp()))
         self.last_jpeg = self._annotate(frame, detections)
         self.frame_id += 1
         return counts
@@ -225,6 +248,8 @@ class VideoCollector(BaseCollector):
     def close(self) -> None:  # pragma: no cover
         if self._grabber is not None:
             self._grabber.stop()
+            self._grabber.join(1)
+        self.latest_preview = self.last_jpeg = None
 
     def info(self) -> dict:
         data = super().info()
@@ -233,7 +258,7 @@ class VideoCollector(BaseCollector):
 
 
 class CollectorManager:
-    """Запускает и перезапускает сборщик. Режим берётся из базы, а если там пусто, из настроек."""
+    """Запускает и перезапускает сборщик. Выбор в админке действует только на этот запуск."""
 
     def __init__(self, settings: Settings):
         self.settings = settings
@@ -245,33 +270,53 @@ class CollectorManager:
     def config(self) -> dict:
         if self.startup_url is not None:
             return {"mode": self.startup_mode or self.settings.source, "url": self.startup_url}
-        with session_scope() as session:
-            stored = session.get(Setting, "source")
-            if stored is not None and stored.value.get("mode") in ("off", "demo", "video"):
-                return {"mode": self.startup_mode or stored.value["mode"], "url": stored.value.get("url") or self.settings.video_url}
         return {"mode": self.startup_mode or self.settings.source, "url": self.settings.video_url}
 
     def set_config(self, mode: str, url: Optional[str]) -> dict:
         if mode not in ("off", "demo", "video"):
             raise ValueError("Режим должен быть off, demo или video")
-        check_collector_source(mode)
-        self.startup_mode = self.startup_url = None
-        with session_scope() as session:
-            stored = session.get(Setting, "source")
-            value = {"mode": mode, "url": (url or "").strip() or self.settings.video_url}
-            if stored is None:
-                session.add(Setting(key="source", value=value))
-            else:
-                stored.value = value
+        if self.settings.workspace == "demo" and mode == "video":
+            raise ValueError("Камеру можно проверить в разделе «Сбор данных»")
+        if self.settings.workspace == "sample":
+            if mode == "demo":
+                raise ValueError("Имитация запускается отдельно")
+            url = "data/samples/test_video.mp4"
+        if mode == "video" and url and url.strip() != self.settings.video_url.strip():
+            raise ValueError("Задайте адрес камеры в OCC_VIDEO_URL и перезапустите рабочий режим")
+        self.validate(mode, (url or "").strip() or self.settings.video_url)
+        # Адрес может содержать секрет. Сеанс не возобновляется на следующем запуске.
+        self.startup_mode = mode
+        self.startup_url = (url or "").strip() or self.settings.video_url
         self.restart()
         return self.config()
+
+    def validate(self, mode: str, url: str) -> None:
+        """Не смешивать записи двух разных камер в одном обучающем ряду."""
+        check_collector_source(mode)
+        if self.settings.workspace != "local" or mode != "video":
+            return
+        from hashlib import sha256
+        from .sources import describe_source
+
+        if self.settings.record_counts and describe_source(url) == "file":
+            raise ValueError("Для ролика выключите запись в базу. Файл не является прямым эфиром")
+        stamp = sha256(url.strip().encode("utf-8")).hexdigest()
+        with session_scope() as session:
+            key = "video_source"
+            previous = session.get(Setting, key)
+            recorded = session.scalar(select(Observation.id).join(Zone).where(
+                Zone.active.is_(True), Observation.source == "video").limit(1))
+            if recorded is not None and (previous is None or previous.value.get("id") != stamp):
+                raise ValueError("Нельзя подтвердить совпадение камер. Для нового адреса выберите отдельную базу.")
+            if self.settings.record_counts and recorded is None:
+                session.merge(Setting(key=key, value={"id": stamp}))
 
     def start(self) -> None:
         with self._lock:
             if self.collector is not None and self.collector.is_alive():
                 return
             config = self.config()
-            check_collector_source(config["mode"])
+            self.validate(config["mode"], config["url"])
             if config["mode"] == "demo":
                 self.collector = DemoCollector(self.settings)
             elif config["mode"] == "video":

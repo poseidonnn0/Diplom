@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Простор — Запуск и разбор результатов</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#17213f;--muted:#56617e;--blue:#5042cd;--border:#dbe1f0;--tint:#eeedff}
+body{margin:0;background:#f3f5fb;color:var(--ink);font:16px/1.53 "Segoe UI",Arial,sans-serif}
+main{max-width:1190px;margin:auto;padding:30px 30px 60px}
+header{background:#191e3b;color:white;border-radius:23px;padding:33px 38px;display:grid;grid-template-columns:1.15fr 1fr;align-items:center;gap:38px}
+header p{color:#d8dcf2;max-width:590px;margin:14px 0}
+header img{display:block;width:100%;border-radius:13px;box-shadow:0 12px 28px #08082645}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(32px,3.2vw,46px);letter-spacing:-1.2px;line-height:1.1;margin:18px 0}
+h2{font-size:26px;line-height:1.25;letter-spacing:-.5px}h3{font-size:18px}
+a{color:var(--blue);text-underline-offset:3px}
+a:hover{text-decoration-thickness:2px}
+button,a,code{overflow-wrap:anywhere}
+code,kbd{font:.9em Consolas,monospace;font-weight:600}
+code{padding:2px 5px;border-radius:5px;background:var(--tint);color:#4135b1}
+header code,header kbd{background:#343a62;color:#fff}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:22px}
+.tag{display:inline-flex;align-items:center;line-height:1.2;color:#abf4df;background:#124d53;margin-left:6px;border-radius:18px;font-size:13px;padding:7px 11px}
+.primary{display:inline-block;font-weight:600;background:#5a4ada;border-radius:11px;padding:10px 15px;color:#fff;text-decoration:none}
+.primary:hover{background:#4637be}
+header .primary{background:#7970f2}header .primary:hover{background:#6961df}
+.subhead{margin:27px 0 14px;display:flex;gap:20px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.tile,.tour,details{background:#fff;border:1px solid var(--border);border-radius:17px}
+.tile{padding:18px 22px;display:flex;flex-direction:column;gap:10px}
+.tile p,.muted,footer{font-size:15px;color:var(--muted)}
+.tile a{margin-top:auto}
+.info{font-size:15px;margin:13px 0;color:#394b74;background:#e4e9fc;padding:14px 19px;border-radius:12px}
+.tour{display:grid;grid-template-columns:270px minmax(0,1fr);overflow:hidden}
+nav{display:flex;flex-direction:column;background:#f9faff;padding:14px;gap:4px;border-right:1px solid var(--border)}
+button{text-align:left;border:0;background:transparent;color:#37405e;cursor:pointer;font:inherit;font-size:15px;padding:11px 10px;border-radius:9px;display:flex;gap:10px;align-items:center;line-height:1.35}
+button .idx{font-size:13px;opacity:.8;letter-spacing:.7px}
+button:hover{background:#eeeffb}button[aria-current=true]{color:white;background:var(--blue)}
+article{padding:24px;min-width:0}
+article>p{margin:12px 0}
+figure{margin:16px 0 0}
+figure img{display:block;width:100%;border:1px solid var(--border);border-radius:12px;cursor:zoom-in}
+figcaption{margin-top:8px;font-size:14px;color:var(--muted)}
+.arow{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap}
+details{margin-top:12px;padding:16px 21px}
+summary{font-weight:600;cursor:pointer}details p{margin:10px 0}
+footer{margin-top:23px}a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #139d8d;outline-offset:3px}
+@media(max-width:860px){main{padding:15px}header{grid-template-columns:1fr;padding:24px}header>img{display:none}.grid,.tour{grid-template-columns:1fr}nav{flex-direction:row;overflow:auto;border:0;border-bottom:1px solid var(--border)}nav button{min-width:185px}article{padding:17px}.subhead{gap:7px}h2{font-size:22px}}
+@media print{main{padding:0}header{background:white;color:#191e3b}header p{color:#414362}nav,.primary{display:none}.tour,.grid{display:block}article,.tile{break-inside:avoid-page}article img{max-height:77vh;object-fit:contain}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div>
+<div class="brand"><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#847cff"/><path d="M9 31V11L30 8V31M16 31V18L23 17V31" stroke="white" stroke-width="3.6" fill="none" stroke-linejoin="round"/></svg>Простор <span class="tag">Камеры выключены при старте демо</span></div>
+<h1>Когда в зале<br>будет свободно?</h1>
+<p>После установки откройте папку проекта и дважды щёлкните <code>start-demo.cmd</code>. Дождитесь вкладки браузера. Для остановки сервера нажмите <kbd>Ctrl+C</kbd> в окне запуска.</p>
+<a href="http://127.0.0.1:8000/" class="primary" target="_blank" rel="noopener">Открыть запущенное демо ↗</a>
+</div>
+<img src="screens/dashboard.jpg" alt="Обзор трёх зон и выбор времени визита">
+</header>
+<div class="subhead"><h2>Достаточно одного режима</h2><a href="#install">Установка и восстановление</a></div>
+<div class="grid">
+<div class="tile"><h3>1. Посмотреть систему</h3><div><code>start-demo.cmd</code></div><p>Условная посещаемость трёх зон и отчёты по реальным данным. Для показа без сети начинайте здесь.</p><a href="http://127.0.0.1:8000/models" target="_blank" rel="noopener">Эксперименты на порту 8000 ↗</a></div>
+<div class="tile"><h3>2. Посмотреть детектор</h3><div><code>start-video.cmd</code></div><p>Ролик из проекта. Можно остановить кадр, увидеть точки и переместить границы. Камера ноутбука не включается.</p><a href="http://127.0.0.1:8001/admin" target="_blank" rel="noopener">Камера и зоны на порту 8001 ↗</a></div>
+<div class="tile"><h3>3. Подключить свой источник</h3><div><code>start-local.cmd</code></div><p>Задайте адрес в .env. По умолчанию подключение выключено. Сначала выберите источник, затем запустите тест.</p><a href="http://127.0.0.1:8002/admin/tests" target="_blank" rel="noopener">Сбор данных на порту 8002 ↗</a></div>
+</div>
+<div class="info"><b>Что останется на диске.</b> Эти три запуска не создают архив видео, показаний и моделей. Сохранённые вручную выгрузки остаются в папке загрузок. Для входа из другой вкладки используйте пароль из окна запуска.</div>
+<div class="subhead" id="tour"><h2>Показ по шагам</h2><span class="muted">Снимки открываются даже при выключенном сервере</span></div>
+<section class="tour">
+<nav aria-label="Выбор шага"><button data-step="dashboard" aria-current="true"><span class="idx">01</span>Выбрать время визита</button>
+<button data-step="peaks" aria-current="false"><span class="idx">02</span>Проверить пики зон</button>
+<button data-step="zones" aria-current="false"><span class="idx">03</span>Проверить зоны на кадре</button>
+<button data-step="inputs" aria-current="false"><span class="idx">04</span>Запустить короткий тест</button>
+<button data-step="trial" aria-current="false"><span class="idx">05</span>Сохранить только итог</button>
+<button data-step="models" aria-current="false"><span class="idx">06</span>Сопоставить 13 моделей</button>
+<button data-step="replay" aria-current="false"><span class="idx">07</span>Найти промах модели</button>
+<button data-step="visits" aria-current="false"><span class="idx">08</span>Измерить пользу рекомендации</button>
+<button data-step="method" aria-current="false"><span class="idx">09</span>Повторить обучение</button>
+<button data-step="aau" aria-current="false"><span class="idx">10</span>Проверить интервал на офисах</button>
+<button data-step="mall" aria-current="false"><span class="idx">11</span>Оценить подсчёт в помещении</button>
+<button data-step="csv" aria-current="false"><span class="idx">12</span>Получить прогноз из файла</button></nav>
+<article aria-live="polite">
+<div class="arow"><h3 id="topic">Обзор</h3><a id="go" href="http://127.0.0.1:8000/" target="_blank" rel="noopener">В запущенном демо ↗</a></div>
+<p id="how">Укажите три человека и один час. Нажмите предложенное время, затем сравните приоритеты «Ниже загрузка» и «Прийти раньше».</p>
+<div class="info" id="explain">Числа на обзоре сгенерированы. Сначала проверяются все 15-минутные отрезки визита с учётом верхней границы. Место не бронируется.</div>
+<figure><a id="zoom" href="screens/dashboard.jpg" target="_blank" rel="noopener"><img id="screen" src="screens/dashboard.jpg" alt="Обзор"></a>
+<figcaption>Нажмите на снимок, чтобы открыть его в полном размере.</figcaption></figure>
+</article>
+</section>
+<div class="subhead" id="install"><h2>Установка и частые вопросы</h2></div>
+<details><summary>Что делать при первом запуске на другом компьютере?</summary><p>Понадобится <a href="https://www.python.org/downloads/windows/">Python x64</a>, например 3.12. Для автоматической установки откройте папку проекта и запустите <code>setup.cmd</code>. Для видео положите <a href="https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt">официальные веса YOLOv8n</a> рядом с ним, откройте PowerShell в этой папке и выполните <code>.\setup.cmd full</code>.</p><p>Без сети используйте подходящий под версию Python набор пакетов в папке <code>packages-offline</code> рядом с папкой проекта. Для имеющегося комплекта Python 3.10 x64 подходит <code>packages-win310</code>. Установка без обращения к PyPI выполняется командой <code>.\setup.cmd full offline</code>. Подробности есть в README.</p></details>
+<details><summary>Как проверить обучение?</summary><p>Рядом с README есть <code>verify-results.cmd</code>. Он сверяет прогноз, ошибки и интервал с эталоном. Нужен <code>data\datasets\data.csv</code> из <a href="https://www.kaggle.com/datasets/nsrose7224/crowdedness-at-the-campus-gym">Campus Gym</a>. В демо откройте «Эксперимент → Проверка метода» и нажмите «Запустить проверку», чтобы обучить модель заново.</p></details>
+<details><summary>Как понимать цифры?</summary><p>При прогнозе 14 и факте 11 ошибка равна трём людям. MAE усредняет такие расхождения. RMSE сильнее реагирует на крупные ошибки. Покрытие показывает, какая доля фактов оказалась в диапазоне. При выборе времени полезно смотреть также на ширину диапазона и верхнюю границу.</p></details>
+<details><summary>Почему не видно прогноза в видео или в сверке выпусков?</summary><p>Короткий ролик нужен для проверки детекции. Для прогноза по своим данным импортируйте от 28 суток измерений. В сверке учитываются только уже завершённые интервалы после выпуска прогноза. Готовые архивные сравнения доступны сразу в «Эксперименте».</p></details>
+<details><summary>Как завершить работу?</summary><p>В разделе «Сбор данных» остановите тест и нажмите «Очистить». Затем нажмите <kbd>Ctrl+C</kbd> в окне запуска. Закрытая вкладка браузера сама по себе не завершает сервер. Лимит теста — 60 минут и 720 числовых замеров по всем зонам вместе.</p></details>
+<footer><a href="../README.md">README для установки</a> &nbsp; / &nbsp; <a href="EXPERIMENTS.md">Проверка результатов</a> &nbsp; / &nbsp; <a href="https://github.com/poseidonnn0/Diplom/tree/feature/forecasting-system">Ветка проекта</a></footer>
+</main>
+<script>
+const steps=[["dashboard","Выбрать время визита","Обзор","/","Укажите три человека и один час. Нажмите предложенное время, затем сравните приоритеты «Ниже загрузка» и «Прийти раньше».","Числа на обзоре сгенерированы. Сначала проверяются все 15-минутные отрезки визита с учётом верхней границы. Место не бронируется."],["peaks","Проверить пики зон","Обзор для администратора","/","Нажмите «Пики зон». Выберите порог 25 % для примера и переключите «Прогноз» на «Верхняя граница». Нажмите первую зону и сравните время максимума с графиком.","В карточке показан непрерывный период у пика с учётом рабочих часов. При пропуске прогнозов период разрывается. В CSV отдельно указана сумма минут с загрузкой от порога."],["zones","Проверить зоны на кадре","Камера и зоны","/admin","Нажмите «Найти людей». Подвиньте границу, сравните числа по зонам и измените порог. «Отменить» возвращает прошлую правку.","Встроенный ролик снят на улице. На этом стоп-кадре видно, как девять детекций распределились по трём зонам. Человек с точкой в пересечении учитывается в первой зоне списка."],["inputs","Запустить короткий тест","Сбор данных","/admin/tests","Для примера без сети выберите ролик. При доступном интернете попробуйте «Спортзал SDC». Задайте одну минуту и нажмите «Запустить тест». Дождитесь появления данных.","Это отдельное подключение. Система не записывает видео. За одну минуту получает из SDC один кадр. Ноль означает, что детектор никого не нашёл. При отсутствии ответа будет сообщение об ошибке."],["trial","Сохранить только итог","Результат проверки источника","/admin/tests","После нескольких кадров нажмите «Остановить». Выберите зону в таблице. Чтобы оставить только сводку без кадров и отдельных замеров, нажмите «Итог TXT». После этого выберите «Очистить».","Один запрос по трём зонам даёт три замера. В итог входят среднее, минимум, максимум и число замеров за весь сеанс. График и CSV строятся по последним 720 замерам по всем зонам вместе."],["models","Сопоставить 13 моделей","Эксперимент — Campus Gym","/models","Оставьте все восемь недель, все горизонты и адаптивную комбинацию. Нажмите строку другого метода. Выберите срок один час и сравните ошибку.","MAE 6,09 человека означает средний размер промаха. Сезонное правило даёт 8,37. Автовыбор до теста дал 7,29. Оценки получены по историческим измерениям одного зала."],["replay","Найти промах модели","Разбор по дням","/models#replay","Откройте 19.12.2016, передвиньте ползунок на 19:30. Нажимайте на легенду, чтобы скрыть лишние линии. Кнопки выгружают график и точки.","В 19:30 измерено 0 человек, прогноз был около 16,6. Это пример ошибки, которую скрывает средняя величина. Причина спада по этим данным неизвестна."],["visits","Измерить пользу рекомендации","Выбор времени визита","/models#visits","Выберите визит на час между 08:00 и 22:00 по верхней границе. Посмотрите сравнение с прошлой неделей и приходом каждый день в 08:00.","На 40 полностью измеренных днях средний пик за визит равен 23,59 против 26,20 при выборе по прошлой неделе. Ранний приход даёт 23,65. Вывод зависит от доступных посетителю часов."],["method","Повторить обучение","Проверка метода","/models#method","Выберите последнюю неделю, «Заново обучить в памяти» и «Запустить проверку». Для остальных экранов исходная таблица не нужна.","При совпадении увидите MAE 3,256 и покрытие 86,7 % за эту неделю. Ниже показано, как система меняет вклад пяти методов после получения факта."],["aau","Проверить интервал на офисах","Офисы AAU","/models#offices","Переключите круглосуточный режим на будни 08–18. Сравните общий диапазон и вариант с учётом времени суток.","Днём попаданий у адаптивного метода было 44,5 %. После раздельной калибровки — 79,4 %, но диапазон шире. Это дополнительная проверка тех же дат. Исходные значения получены алгоритмом подсчёта."],["mall","Оценить подсчёт в помещении","Детектор Mall","/models#mall","Переключите порог приложения, настроенный порог и вариант с поправкой. Сравните расчёт и ручную разметку.","На 1 200 контрольных кадрах ошибка с поправкой составила 3,41 человека. Это результат одной камеры. Включать ту же поправку для личной камеры без собственной разметки нельзя рекомендовать."],["csv","Получить прогноз из файла","Свой CSV","/models#csv","Выберите data\\datasets\\data.csv в папке проекта или выгрузку из «Истории» за 30 дней с шагом 15 минут. Для Campus Gym оставьте 25.12.2016 и выберите семь методов.","Результат относится к суткам после последнего замера. Скачайте нужные файлы и нажмите «Очистить». Выгрузка из демо остаётся имитацией."]];
+const $=id=>document.getElementById(id);
+function show(code){
+ const [id,name,title,path,action,comment]=steps.find(r=>r[0]===code)||steps[0];
+ document.querySelectorAll('[data-step]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.step===id)));
+ $('topic').textContent=title;$('how').textContent=action;$('explain').textContent=comment;
+ $('go').href='http://127.0.0.1:8000'+path;$('screen').alt=name;
+ $('screen').src=$('zoom').href='screens/'+id+'.jpg';
+}
+document.querySelectorAll('[data-step]').forEach(b=>b.addEventListener('click',()=>{show(b.dataset.step);if(innerWidth<861)b.scrollIntoView({block:'nearest',inline:'center'});}));
+</script>
+</body></html>

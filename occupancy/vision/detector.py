@@ -1,6 +1,7 @@
 """Детектор людей на YOLO. Тяжёлые библиотеки подключаются только при создании детектора."""
 from __future__ import annotations
 
+from pathlib import Path
 from typing import List, Optional
 
 from .zones import Detection
@@ -10,13 +11,15 @@ PERSON_CLASS = 0  # номер класса «человек» в наборе C
 
 class PersonDetector:
     def __init__(self, weights: str = "yolov8n.pt", confidence: float = 0.5, device: Optional[str] = None):
+        if not Path(weights).is_file():
+            raise ValueError("Для видео нужен локальный файл весов YOLO. Инструкция в README.md")
         try:
             from ultralytics import YOLO
         except ImportError as exc:  # pragma: no cover - зависит от окружения
             raise RuntimeError(
                 "Для видеоаналитики установите зависимости: pip install -r requirements-vision.txt"
             ) from exc
-        self.model = YOLO(weights)  # веса скачиваются автоматически при первом запуске
+        self.model = YOLO(str(Path(weights).resolve()))
         self.confidence = confidence
         self.device = device
 

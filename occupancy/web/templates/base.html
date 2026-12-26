@@ -1,29 +1,55 @@
-<!DOCTYPE html>
-<html lang="ru">
+<!doctype html>
+<html lang="ru" data-workspace="{{ workspace }}" data-tz="{{ tz }}" data-step="{{ freq }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Загруженность помещений{% endblock %}</title>
+  <meta name="theme-color" content="#161b36">
+  <meta name="referrer" content="no-referrer">
+  <title>{% block title %}Обзор{% endblock %} — Простор — Загруженность помещений</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235346d8'/%3E%3Cpath d='M7 25V8L24 6V25M13 25V14L19 13V25' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/css/app.css">
+  {% block styles %}{% endblock %}
 </head>
 <body>
-  <header class="top">
-    <div class="wrap">
-      <a class="brand" href="/">Загруженность помещений</a>
-      <nav class="nav" aria-label="Разделы">
-        <a href="/" {% if active == 'dashboard' %}aria-current="page"{% endif %}>Сейчас и прогноз</a>
-        <a href="/history" {% if active == 'history' %}aria-current="page"{% endif %}>История</a>
-        <a href="/models" {% if active == 'models' %}aria-current="page"{% endif %}>Модели</a>
-        <a href="/admin" {% if active in ('admin', 'login') %}aria-current="page"{% endif %}>Управление</a>
-        {% if admin %}<form method="post" action="/admin/logout"><button type="submit">Выйти</button></form>{% endif %}
+  <a class="skip" href="#main">К содержанию</a>
+  <aside class="rail" id="rail">
+    <div class="brand-row">
+      <a href="/" class="brand">
+        <svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true">
+          <rect width="40" height="40" rx="12" fill="#8278ff"/>
+          <path d="M9 31V11L30 8V31M16 31V18L23 17V31" stroke="#fff" stroke-width="3.6" fill="none" stroke-linejoin="round"/>
+        </svg>Простор
+      </a>
+      <button class="menu icon-button" data-ico="menu" aria-label="Разделы" aria-controls="rail-inner" aria-expanded="false"></button>
+    </div>
+    {% macro link(path, key, label, icon) -%}
+    <a class="nav-link" href="{{ path }}" {% if active==key or (active=='login' and key=='admin') %}aria-current="page"{% endif %}><i data-ico="{{ icon }}"></i>{{ label }}</a>
+    {%- endmacro %}
+    <div id="rail-inner">
+      <nav aria-label="Разделы">
+        <span class="nav-head">Пространство</span>
+        {{ link('/', 'dashboard', 'Обзор', 'grid') }}
+        {{ link('/history', 'history', 'История', 'history') }}
+        {{ link('/models', 'models', 'Эксперимент', 'chart') }}
+        <span class="nav-head">Управление</span>
+        {{ link('/admin', 'admin', 'Камера и зоны', 'camera') }}
+        {{ link('/admin/tests', 'trials', 'Сбор данных', 'signal') }}
       </nav>
+      <div class="rail-foot">
+        {{ link('/guide', 'guide', 'Как пользоваться', 'book') }}
+        <div class="rail-info">
+          <div class="row"><i data-ico="{{ 'box' if workspace=='demo' else 'camera' }}"></i><strong>{{ "Демо" if workspace=="demo" else "Тестовый ролик" if workspace=="sample" else "Рабочая база" }}</strong></div>
+          <p>{{ "Имитация в памяти" if workspace=="demo" else "Данные в памяти" if workspace=="sample" else "Локальный режим" }}</p>
+        </div>
+        {% if admin %}<form method="post" action="/admin/logout"><button class="nav-link" type="submit"><i data-ico="logout"></i>Выйти из админки</button></form>{% endif %}
+      </div>
     </div>
-  </header>
-  <main>
-    <div class="wrap">
-      {% block content %}{% endblock %}
-    </div>
+  </aside>
+  <main id="main">
+    <div class="wrap">{% block content %}{% endblock %}</div>
   </main>
+  <div id="toast" role="status" hidden></div>
+  <dialog id="explain"><button class="icon-button close" data-ico="close" aria-label="Закрыть"></button><h2></h2><p></p><button class="btn primary" type="button">Понятно</button></dialog>
   <script src="/static/js/app.js"></script>
   {% block scripts %}{% endblock %}
 </body>

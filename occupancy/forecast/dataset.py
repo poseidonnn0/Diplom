@@ -25,6 +25,11 @@ class SeriesData:
     index: Optional[pd.DatetimeIndex] = None
     observed: Optional[np.ndarray] = None  # False, если для входных признаков заполняли пропуск
 
+    # Экзогенные признаки доступны только в эксперименте с проверенным календарём.
+    # Температура измерена в прошлом, а календарь доступен к моменту выдачи.
+    temperature: Optional[np.ndarray] = None
+    calendar: Optional[np.ndarray] = None
+
     def facts(self, indices: np.ndarray) -> np.ndarray:
         if self.observed is None:
             return self.y[indices]
@@ -36,7 +41,9 @@ class SeriesData:
     def head(self, n: int) -> "SeriesData":
         index = self.index[:n] if self.index is not None else None
         return SeriesData(self.y[:n], self.slot[:n], self.dow[:n], self.spd, index,
-                          self.observed[:n] if self.observed is not None else None)
+                          self.observed[:n] if self.observed is not None else None,
+                          self.temperature[:n] if self.temperature is not None else None,
+                          self.calendar[:n] if self.calendar is not None else None)
 
     def target_calendar(self, origins: np.ndarray, horizons: np.ndarray):
         """Шаг суток и день недели для моментов origin + h (матрицы origins x horizons)."""
@@ -64,7 +71,7 @@ def to_regular(
     rule = f"{freq_minutes}min"
     regular = local.resample(rule).mean()
     if end is not None:
-        last = pd.Timestamp(end).tz_localize("UTC").tz_convert(tz).floor(rule) - pd.Timedelta(minutes=freq_minutes)
+        last = pd.Timestamp(end).tz_localize("UTC").floor(rule).tz_convert(tz) - pd.Timedelta(minutes=freq_minutes)
         if last > regular.index[-1]:
             regular = regular.reindex(pd.date_range(regular.index[0], last, freq=rule))
         else:

@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}Сбор данных{% endblock %}
+{% block styles %}
+<link rel="stylesheet" href="/static/css/studio.css">
+<style>
+.trial-grid{grid-template-columns:minmax(282px,.84fr) minmax(0,1.66fr)}
+.provider-info{padding:14px;border:1px solid var(--line);border-radius:11px;background:var(--bg)}
+.provider-info p{margin:8px 0}
+#test-chart{height:216px}
+.duration-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#series-list .current{background:var(--tint)}
+#series-list button{font-weight:600;color:var(--accent);white-space:normal;text-align:left}
+#incoming .empty{padding:35px 20px}
+#trial-heading{margin-bottom:20px}
+.trial-idle{display:flex;flex-direction:column;align-items:center;text-align:center;padding:35px 10px;gap:12px}
+.trial-idle p{max-width:440px}
+.timer-track{height:5px;border-radius:4px;background:var(--bg);overflow:hidden}
+.timer-track i{height:100%;display:block;background:var(--accent);border-radius:4px}
+.trial-actions .btn{flex-grow:1}
+#work-summary{max-width:790px}
+@media(max-width:870px){.trial-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){
+  #incoming table{font-size:13px}
+  #incoming th,#incoming td{padding:9px 4px;white-space:normal}
+  #incoming td:first-child{max-width:82px;overflow-wrap:anywhere}
+  #incoming th:last-child,#incoming td:last-child{white-space:nowrap}
+  #test-kpis{gap:7px;grid-template-columns:repeat(3,minmax(0,1fr))}
+  #test-kpis .kpi{padding:8px}#test-kpis .label,#test-kpis p{font-size:12px}
+  #test-kpis strong{font-size:20px}
+}
+</style>
+{% endblock %}
+{% block content %}
+<header class="head"><div><h1>Сбор данных</h1><p>Короткие проверки источников без записи на диск</p></div><div class="row"><span id="status" class="pill neutral">Проверяю состояние</span></div></header>
+<div id="trial-error" role="alert" class="msg mb"></div>
+<div class="trial-grid">
+ <div class="stack">
+  <section class="panel stack">
+   <h2>Параметры теста</h2>
+   <label>Источник<select id="provider"></select></label>
+   <div class="provider-info">
+    <span class="pill" id="type"></span>
+    <p class="note" id="purpose"></p>
+    <a class="small" id="provider-link" target="_blank" rel="noopener"></a>
+   </div>
+   <div class="duration-fields">
+    <label>Длительность<select id="minutes"><option value="1">1 минута</option><option value="5" selected>5 минут</option><option value="15">15 минут</option><option value="30">30 минут</option><option value="60">1 час</option></select></label>
+    <label>Интервал<select id="interval"></select></label>
+   </div>
+   <div class="note" id="rate"></div>
+   <a class="btn" href="/admin" id="open-zones" referrerpolicy="same-origin"><i data-ico="scan"></i>Настроить зоны и порог</a>
+   <div class="row trial-actions">
+     <button class="btn primary" id="start-test" disabled><i data-ico="play"></i>Запустить тест</button>
+     <button class="btn danger" id="stop-test" hidden><i data-ico="stop"></i>Остановить</button>
+   </div>
+   <p class="note">Завершится автоматически. При переходе между страницами тест продолжится до остановки или конца срока.</p>
+  </section>
+  <div class="notice row"><i data-ico="info"></i><div>До 720 числовых замеров в памяти и только последний кадр во время теста. Новый запуск заменит результаты предыдущего.</div></div>
+ </div>
+ <div class="stack">
+  <section class="panel" id="incoming">
+    <div class="panel-head" id="trial-heading">
+     <div><h2 id="test-heading">Результаты сеанса</h2><p class="note" id="test-sub"></p></div>
+     <button id="clear-test" class="btn sm" disabled><i data-ico="trash"></i>Очистить</button>
+    </div>
+    <div class="grid3" id="test-kpis"></div>
+    <div class="timer-track mt" id="timer" hidden><i></i></div>
+    <div id="test-warning" class="msg mt-sm"></div>
+    <div class="trial-idle" id="idle">
+     <span class="bigicon" data-ico="signal"></span>
+     <h3 id="empty-title">Тест выключен</h3>
+     <p class="muted" id="empty-prompt">Выберите источник и нажмите «Запустить тест». Здесь появятся время последнего замера и числа по зонам.</p>
+    </div>
+    <div class="monitor mt" id="monitor" hidden><img alt="Текущий кадр выбранного тестового видео" id="monitor-img"><div class="detection" id="mon-boxes"></div></div>
+    <div id="trial-data" hidden>
+      <div class="table-wrap mt">
+       <table><thead><tr><th>Источник или зона</th><th>Людей</th><th>Замеров</th><th>Время</th></tr></thead><tbody id="series-list"></tbody></table>
+      </div>
+      <h3 class="mt" id="series-title"></h3>
+      <div class="chart mt-sm" id="test-chart"><canvas id="signal" aria-label="Последние замеры выбранного ряда"></canvas></div>
+      <p class="note" id="test-time"></p>
+      <p class="mt-sm" id="series-stats"></p>
+    </div>
+    <div class="mt" id="test-report" hidden>
+      <div class="spread"><h3 id="report-title">Итог теста</h3><span id="report-result" class="pill"></span></div>
+      <p class="note mt-sm" id="report-summary"></p>
+      <p class="note mt-sm" id="report-detail"></p>
+      <div class="row mt-sm">
+        <button class="btn sm" id="report-export"><i data-ico="download"></i>Итог TXT</button>
+        <button class="btn sm" id="signal-export"><i data-ico="download"></i>График PNG</button>
+        <button class="btn sm" id="series-export"><i data-ico="download"></i>Замеры CSV</button>
+      </div>
+    </div>
+  </section>
+  <section class="panel">
+    <h3>Как использовать эти числа</h3>
+    <p class="mt-sm">Сравните число людей с кадром и проверьте, как часто обновляются данные. «Итог TXT» сохраняет параметры и статистику без кадров и отдельных замеров. График и CSV используют последние 720 замеров по всем зонам вместе. Для прогноза нужны недели истории одного зала.</p>
+    <a class="btn text mt-sm" href="/models">Открыть готовые результаты <i data-ico="arrow"></i></a>
+  </section>
+ </div>
+</div>
+<section class="panel mt">
+ <div class="spread">
+  <div id="work-summary"><h2>Источник на странице «Обзор»</h2><p id="work-mode" class="note mt-sm"></p></div>
+  <div class="row"><button id="main-stop" class="btn" hidden>Остановить показ</button><button id="main-run" class="btn" hidden>Запустить показ</button></div>
+ </div>
+ {% if workspace != 'demo' %}
+ <div class="row mt align-end">
+   <label>Открытие<select id="opens"></select></label><label>Закрытие<select id="closes"></select></label>
+   <button id="save-hours" class="btn">Применить часы</button>
+ </div>
+ {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="/static/vendor/chart.umd.js"></script>
+<script src="/static/js/plots.js"></script>
+<script src="/static/js/trials.js"></script>
+{% endblock %}

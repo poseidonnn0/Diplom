@@ -1,45 +1,93 @@
 {% extends "base.html" %}
+{% block styles %}<link rel="stylesheet" href="/static/css/dashboard.css">{% endblock %}
 {% block content %}
-<div class="head">
+<header class="head">
   <div>
-    <h1>Сейчас и прогноз</h1>
-    <p class="sub" id="summary">Загружаю данные</p>
+    <div class="row"><h1>Загрузка помещений</h1>
+      <button id="mode" class="pill" data-heading="Что я сейчас вижу?" data-help="{{ 'Посетители и 45 дней истории сгенерированы для показа. Это учебный пример. Для выводов о точности перейдите в «Эксперимент» и выберите Campus Gym.' if workspace=='demo' else 'Детектор считает людей на повторяющемся видео из проекта. Короткий ролик подходит для настройки зон. Для выводов о прогнозе выберите «Эксперимент».' if workspace=='sample' else 'Показаны данные вашей рабочей базы. Проверьте источник и время последнего замера.' }}">
+      <i data-ico="info"></i>{{ 'Демо (имитация)' if workspace=='demo' else 'Тестовый ролик' if workspace=='sample' else 'Рабочая база' }}</button>
+    </div>
+    <p id="summary">Получаю показания…</p>
   </div>
-  <span class="pill" id="source"><i></i><span>Источник</span></span>
-</div>
-
-<div class="zones" id="zones" role="group" aria-label="Зоны"></div>
-
-<section class="panel" aria-labelledby="chart-title">
-  <div class="panel-head">
-    <div>
-      <h2 id="chart-title">Факт и прогноз</h2>
-      <div class="legend">
-        <span><i></i>наблюдения</span>
-        <span class="f"><i></i>прогноз</span>
-        <span class="b"><i></i>диапазон прогноза</span>
-        <span class="c"><i></i>вместимость</span>
+  <div class="row">
+    <div class="stamp"><strong id="clock">—</strong><small id="today">Местное время</small></div>
+    <button class="icon-button" data-ico="refresh" id="reload" title="Обновить показания" aria-label="Обновить показания"></button>
+  </div>
+</header>
+<div id="dash-error" class="msg" role="alert"></div>
+<div class="zones" id="zones" role="group" aria-label="Зона на графике"></div>
+<div class="focus-grid mt">
+  <section class="panel forecast" aria-labelledby="chart-title">
+    <div class="panel-head">
+      <div>
+        <h2 id="chart-title">Факт и прогноз</h2>
+        <p class="note" id="model"></p>
+      </div>
+      <div class="seg" id="range" aria-label="Период прогноза">
+        <button data-value="6">6 ч</button><button data-value="12">12 ч</button><button data-value="24">24 ч</button>
       </div>
     </div>
-    <span class="note" id="model" style="color:var(--sage)"></span>
+    <div class="legend" id="keys">
+      <button data-lines="2" aria-pressed="true"><i style="--swatch:#098777"></i>Факт</button>
+      <button data-lines="3" aria-pressed="true"><i style="--swatch:#594de0"></i>Прогноз</button>
+      <button data-lines="0,1" aria-pressed="true"><i class="band"></i>Диапазон {{ coverage }} %</button>
+      <button data-lines="4" aria-pressed="true"><i class="dash" style="--swatch:#9099ab"></i>Места</button>
+      <button class="tip" aria-label="Как читать график" data-help="Слева видны средние показания за завершённые интервалы. Справа модель оценивает среднее число людей за каждые {{ freq }} мин. Лиловая полоса показывает разброс, рассчитанный по ошибкам на отдельной неделе. Цель — {{ coverage }} % попаданий. Реальная доля может оказаться ниже. Выберите точку мышью или ползунком.">?</button>
+    </div>
+    <div class="chart mt"><canvas id="timeline" aria-label="Людей по времени, наблюдения и оценка модели"></canvas></div>
+    <div id="no-forecast" hidden class="notice mt"></div>
+    <div id="explore" class="explore">
+      <div class="spread"><label for="point" id="when"></label><strong id="value"></strong></div>
+      <input type="range" min="0" max="1" id="point" step="1" aria-label="Время на графике">
+      <div class="spread"><span class="note" id="meaning"></span><button class="btn text" id="save-plot"><i data-ico="download"></i>PNG</button></div>
+    </div>
+  </section>
+  <section id="planner" class="panel planner">
+    <div class="row"><span class="bigicon" data-ico="calendar"></span><div><h2>План визита</h2><p class="note" id="schedule"></p></div><button class="btn sm" id="show-peaks" aria-controls="peaks">Пики зон</button></div>
+    <div class="form-pair mt">
+      <label>Человек
+        <span class="stepper">
+          <button data-ico="minus" aria-label="Уменьшить группу" id="less"></button>
+          <input type="number" min="1" max="10000" value="2" id="party" aria-label="Человек в группе">
+          <button data-ico="plus" aria-label="Увеличить группу" id="more"></button>
+        </span>
+      </label>
+      <label>Длительность<select id="duration"><option value="15">15 минут</option><option value="30">30 минут</option><option value="60" selected>1 час</option><option value="90">1 ч 30 мин</option><option value="120">2 часа</option><option value="180">3 часа</option></select></label>
+    </div>
+    <label class="mt-sm">Где искать<select id="filter-zone"></select></label>
+    <details class="prefs mt-sm">
+      <summary>Время и приоритет</summary>
+      <div class="form-pair"><label>С<select id="from"></select></label><label>До<select id="to"></select></label></div>
+      <label class="mt-sm">Что важнее<select id="priority"><option value="quiet">Ниже загрузка</option><option value="soon">Прийти раньше</option></select></label>
+    </details>
+    <div class="mt-sm" id="choices" aria-live="polite"></div>
+    <p class="note mt-sm" id="reserve">По прогнозу на ближайшие сутки. Места не бронируются.</p>
+  </section>
+  <section id="peaks" class="panel" hidden>
+    <div class="spread"><h2>Пики по зонам</h2><button class="btn sm" id="show-visit" aria-controls="planner">План визита</button></div>
+    <div class="form-pair mt-sm">
+      <label>Загрузка от<select id="peak-threshold"><option value="25">25 %</option><option value="50">50 %</option><option value="70">70 %</option><option value="85" selected>85 %</option><option value="100">100 %</option></select></label>
+      <label>Оценка<select id="peak-mode"><option value="mean">Прогноз</option><option value="upper">Верхняя граница</option></select></label>
+    </div>
+    <p class="note mt-sm" id="peak-count"></p>
+    <div class="mt-sm" id="peak-list" aria-live="polite"></div>
+    <p class="note mt-sm" id="peak-meaning"></p>
+    <button class="btn text mt-sm" id="save-peaks" hidden><i data-ico="download"></i>Пики в CSV</button>
+  </section>
+</div>
+<section class="panel mt" id="week-card">
+  <div class="panel-head"><div><h2>Когда здесь свободнее</h2><p class="note" id="week-sub">Средняя доля занятых мест по дням и часам</p></div>
+    <div class="row">
+      <label><select aria-label="Период расчёта" id="weeks"><option value="2">За 2 недели</option><option value="4" selected>За 4 недели</option><option value="8">За 8 недель</option></select></label>
+      <a class="btn" href="/history">История <i data-ico="arrow"></i></a>
+    </div>
   </div>
-  <div class="visit" id="visit" hidden>
-    <label for="visit-time">Время визита</label>
-    <select id="visit-time"></select>
-    <div id="visit-result" aria-live="polite"></div>
-  </div>
-  <div class="chart"><canvas id="timeline" aria-label="График наблюдений и прогноза"></canvas></div>
-  <p class="empty" id="no-forecast" hidden>Нет прогноза на сегодня. Проверьте свежесть данных и наличие модели. Для обучения нужно от 10 суток истории.</p>
-</section>
-
-<section class="block" aria-labelledby="week-title">
-  <h2 id="week-title">Типовая неделя</h2>
-  <p class="note" id="week-note">Средняя загрузка по дням недели и часам за последние 8 недель.</p>
-  <div class="week" id="week" aria-hidden="true"></div>
-  <div class="scale"><span>пусто</span><i></i><span>заполнено</span></div>
+  <div class="heat-wrap"><div id="week"></div></div>
+  <div class="spread mt-sm"><span class="note" id="week-info">Выберите ячейку, чтобы увидеть среднюю загрузку</span><div class="scale note"><span>0 %</span><i></i><span>100 %</span></div></div>
 </section>
 {% endblock %}
 {% block scripts %}
 <script src="/static/vendor/chart.umd.js"></script>
+<script src="/static/js/plots.js"></script>
 <script src="/static/js/dashboard.js"></script>
 {% endblock %}

@@ -1,53 +1,100 @@
 {% extends "base.html" %}
-{% block title %}Управление — Загруженность помещений{% endblock %}
+{% block title %}Камера и зоны{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/studio.css">{% endblock %}
 {% block content %}
-<div class="head">
-  <div>
-    <h1>Управление</h1>
-    <p class="sub">Откуда брать подсчёты и как кадр делится на зоны.</p>
-  </div>
-  <span class="pill" id="state"><i></i><span>Сборщик</span></span>
-</div>
-
-<section class="block" style="margin-top:0">
-  <h2>Источник подсчётов</h2>
-  <form class="row" id="source" style="margin-top:12px">
-    <label class="f">Режим
-      <select name="mode">
-        <option value="off">Выключен</option>
-        <option value="demo">Имитация без камеры</option>
-        <option value="video">Видео и детектор</option>
-      </select>
-    </label>
-    <label class="f" style="flex:1;min-width:260px">Файл, номер USB-камеры или адрес потока
-      <input type="text" name="url" placeholder="data/samples/test_video.mp4, 0 или rtsp://...">
-    </label>
-    <button class="btn" type="submit">Применить</button>
-  </form>
-  <p class="msg" id="source-msg" role="status"></p>
-</section>
-
-<div class="grid2 stack">
-  <section class="block">
-    <h2>Кадр и зоны</h2>
-    <p class="note">Выберите зону в списке и обведите её область мышью на кадре.</p>
-    <div class="stage" id="stage" style="margin-top:12px">
-      <img id="frame" alt="Кадр с камеры с отмеченными людьми">
-      <div class="ph" id="placeholder">Кадров нет. Зоны можно разметить и без видео.</div>
+<header class="head">
+ <div><h1>Камера и зоны</h1><p>Разметьте кадр и проверьте, где система видит людей</p></div>
+ <div class="row"><button id="undo" class="btn" disabled><i data-ico="undo"></i>Отменить</button>
+ <button id="apply" class="btn primary" disabled><i data-ico="save"></i>Сохранить схему</button></div>
+</header>
+<div id="errors" class="msg mb" role="alert"></div>
+<div class="studio">
+ <div class="stack">
+  <section class="panel lens">
+   <div class="panel-head">
+    <label class="grow">Источник кадра<select id="camera" aria-label="Источник кадра"></select></label>
+    <button id="reload-frame" class="btn"><i data-ico="refresh"></i>Получить кадр</button>
+   </div>
+   <div class="spread">
+    <div class="row"><span id="kind" class="pill"></span><span class="note" id="size"></span></div>
+    <button class="btn sm" id="freeze" hidden><i data-ico="pause"></i>Пауза</button>
+   </div>
+   <div id="frame" class="mt-sm">
+    <img id="photo" alt="Исходный кадр для разметки" draggable="false" hidden>
+    <video id="fallback" muted playsinline preload="metadata" hidden></video>
+    <div id="placeholder"><span id="frame-state">Получаю первый кадр…</span></div>
+    <div id="people" aria-hidden="true"></div>
+    <div id="drawing" tabindex="0" role="group" aria-label="Редактор зон. Стрелки перемещают выбранную зону. Удерживайте Shift, чтобы изменить размер."></div>
+   </div>
+   <div class="row mt-sm" id="seeking">
+    <label for="seek">Кадр</label><input id="seek" class="grow" type="range" min="0" max="100" step="1" value="33">
+    <span id="position" class="note">33 %</span>
+   </div>
+   <div class="spread mt-sm tools">
+    <div class="seg" id="tools"><button data-value="move"><i data-ico="move"></i>Переместить</button><button data-value="draw"><i data-ico="edit"></i>Нарисовать</button></div>
+    <button class="btn tinted sm" id="detect"><i data-ico="scan"></i>Найти людей</button>
+   </div>
+   <p class="note mt-sm" id="edit-tip"></p>
+   <div class="notice mt" id="purpose"></div>
+   <div class="spread mt-sm"><a class="note" id="credit" rel="noopener" target="_blank"></a><span id="unsaved" class="note"></span></div>
+  </section>
+  <section class="panel">
+   <div class="panel-head"><h2>Проверка детектора</h2><span class="pill neutral" id="count-total">Нет результата</span></div>
+   <div class="grid2">
+    <label>Порог уверенности<input id="confidence" type="range" min="5" max="95" step="1" value="50"><span id="threshold"></span></label>
+    <label>Людей на всём кадре вручную<input id="manual" type="number" min="0" max="10000" placeholder="Введите число"></label>
+   </div>
+   <div id="difference" class="notice mt-sm">Нажмите «Найти людей» и сравните число рамок с собственным подсчётом.</div>
+   <div class="row mt-sm">
+    <label class="check"><input type="checkbox" id="boxes" checked>Рамки людей</label>
+    <label class="check"><input type="checkbox" id="dots" checked>Точки привязки</label>
+    <button class="tip" aria-label="Что означает порог" data-help="При меньшем пороге система покажет больше рамок. Проверьте, увеличилось ли число ложных срабатываний. Один кадр помогает увидеть проблему, для оценки точности нужны отдельные контрольные кадры.">?</button>
+   </div>
+  </section>
+ </div>
+ <div class="stack">
+  <section class="panel side">
+   <div class="panel-head"><h2>Зоны на кадре</h2><button class="btn sm" id="add"><i data-ico="plus"></i>Добавить</button></div>
+   <div id="zone-list" class="zone-list"></div>
+   <div id="overlap" class="msg warn mt-sm"></div>
+   <hr>
+   <div class="stack" id="properties">
+    <label>Название<input id="name" maxlength="80" autocomplete="off"></label>
+    <div class="size-fields"><label>Вместимость, мест<input id="capacity" type="number" min="1" max="10000"></label><label>Цвет<input id="color" type="color"></label></div>
+    <details>
+      <summary>Границы в процентах</summary>
+      <div class="grid2">
+       <label>Слева<input type="number" step=".1" min="0" max="99" id="x1"></label>
+       <label>Сверху<input type="number" step=".1" min="0" max="99" id="y1"></label>
+       <label>Справа<input type="number" step=".1" min="1" max="100" id="x2"></label>
+       <label>Снизу<input type="number" step=".1" min="1" max="100" id="y2"></label>
+      </div>
+    </details>
+    <div class="spread">
+     <div class="row"><button class="icon-button" id="raise" aria-label="Поднять приоритет" title="Выше в списке"><i data-ico="down" style="transform:rotate(180deg)"></i></button><button class="icon-button" id="lower" data-ico="down" title="Ниже в списке" aria-label="Понизить приоритет"></button></div>
+     <button class="btn danger sm" id="remove"><i data-ico="trash"></i>Удалить</button>
     </div>
+   </div>
+   <hr>
+   <p id="anchor" class="note"></p>
+   <div class="spread mt-sm">
+    <button class="btn text" id="reset">Сбросить правки</button>
+    <button class="btn text" id="fit">На весь кадр</button>
+   </div>
   </section>
-  <section class="block">
-    <h2>Зоны</h2>
-    <div id="zones"></div>
-    <form class="row" id="new-zone" style="margin-top:16px">
-      <label class="f" style="flex:1;min-width:160px">Новая зона <input type="text" name="name" placeholder="Название" required maxlength="80"></label>
-      <label class="f">Мест <input type="number" name="capacity" value="10" min="1" style="width:100px" required></label>
-      <button class="btn ghost" type="submit">Добавить</button>
-    </form>
-    <p class="msg" id="zones-msg" role="status"></p>
+  <section class="panel side">
+    <h3>Проверить схему</h3>
+    <p class="note mt-sm">Сохраните изменения и запустите ограниченный по времени тест. Кадры и замеры останутся в оперативной памяти.</p>
+    <a class="btn primary wide mt" id="test-link" href="/admin/tests">К тесту источника <i data-ico="arrow"></i></a>
+    <div class="row mt-sm">
+      <button id="save-json" class="btn text"><i data-ico="download"></i>Схема JSON</button>
+      <button id="load-json" class="btn text">Загрузить</button>
+      <input id="open-json" type="file" accept=".json" hidden>
+    </div>
+    <p class="note" id="storage-note"></p>
   </section>
+ </div>
 </div>
+<dialog id="change-dialog"><h2>Остались правки</h2><p>Можно вернуться к схеме и сохранить её или продолжить без сохранения.</p><div class="row"><button class="btn" id="stay">Вернуться</button><button class="btn danger" id="discard">Без сохранения</button></div></dialog>
 {% endblock %}
-{% block scripts %}
-<script src="/static/js/admin.js"></script>
-{% endblock %}
+{% block scripts %}<script src="/static/js/admin.js"></script>{% endblock %}

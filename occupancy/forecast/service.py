@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..config import Settings, get_settings
 from ..db import session_scope
-from ..models import Forecast, ModelRun, Zone
+from ..models import Forecast, ModelRun, Observation, Zone
 from ..store import load_counts
 from ..timeutil import floor_to, utcnow
 from .dataset import SeriesData, prepare
@@ -23,6 +23,7 @@ from .models import candidates, model_titles
 
 log = logging.getLogger("occupancy.forecast")
 
+QUICK_MODELS = ["seasonal_naive", "weekly_profile", "scaled_profile", "sarima"]
 MIN_DAYS = 10  # меньше этого обучать бессмысленно: нет даже одной полной недели с запасом
 KEEP_HORIZONS = (1, 4, 12, 24, 48, 96)  # прошлые прогнозы на эти горизонты остаются в базе для сверки с фактом
 LOOKBACK_DAYS = 9  # сколько истории нужно, чтобы построить прогноз
@@ -87,9 +88,16 @@ def train(
         zones = session.scalars(select(Zone).where(Zone.active.is_(True)).order_by(Zone.position, Zone.id)).all()
         series = {}
         for zone in zones:
-            data = zone_series(session, zone.id, settings)
-            if len(data) < MIN_DAYS * spd:
-                report(f"Зона «{zone.name}»: данных {len(data) / spd:.1f} сут., нужно не меньше {MIN_DAYS}. Пропущена.")
+            end = floor_to(utcnow(), settings.freq_minutes)
+            # Импорт — законченный архив. Бессмысленно дополнять его годами пропусков до сегодня.
+            last_import = session.scalar(select(func.max(Observation.ts)).where(
+                Observation.zone_id == zone.id, Observation.source == "import"))
+            if last_import is not None:
+                end = min(end, floor_to(last_import, settings.freq_minutes) + timedelta(minutes=settings.freq_minutes))
+            data = zone_series(session, zone.id, settings, end=end)
+            if (len(data) < MIN_DAYS * spd or data.observed is None or
+                    data.observed.mean() < .6 or data.observed[-2 * spd:].mean() < .5):
+                report(f"Зона «{zone.name}»: данных {len(data) / spd:.1f} сут., нужно от {MIN_DAYS} с покрытием от 60 % и от 50 % за последние 48 часов. Пропущена.")
                 continue
             series[zone.id] = (zone.name, data)
     if not series:
@@ -123,13 +131,15 @@ def train(
 
     created = utcnow()
     batch = created.strftime("%Y%m%d-%H%M%S-%f")
-    settings.artifacts_dir.mkdir(parents=True, exist_ok=True)
-    artifact_path = settings.artifacts_dir / f"{batch}-{best}.joblib"
-    joblib.dump(
-        {"name": best, "freq_minutes": settings.freq_minutes, "horizon_steps": horizon,
-         "trained_at": created, "zones": packs},
-        artifact_path,
-    )
+    payload = {"name": best, "freq_minutes": settings.freq_minutes, "horizon_steps": horizon,
+               "trained_at": created, "zones": packs}
+    volatile = ":memory:" in settings.database_url
+    if volatile:
+        artifact_path = f"memory:{batch}"
+    else:
+        settings.artifacts_dir.mkdir(parents=True, exist_ok=True)
+        artifact_path = settings.artifacts_dir / f"{batch}-{best}.joblib"
+        joblib.dump(payload, artifact_path, compress=3)
 
     with session_scope() as session:
         session.execute(update(ModelRun).values(active=False))
@@ -140,6 +150,8 @@ def train(
                 artifact=str(artifact_path) if name == best else None, active=name == best,
             ))
     _artifact_cache.clear()
+    if volatile:
+        _artifact_cache[artifact_path] = (None, payload)
     return {"batch": batch, "best": best, "metrics": summary, "artifact": str(artifact_path),
             "zones": list(zone_names.values())}
 
@@ -149,6 +161,8 @@ def active_run(session: Session) -> Optional[ModelRun]:
 
 
 def load_artifact(path: str) -> Optional[dict]:
+    if path.startswith("memory:"):
+        return _artifact_cache.get(path, (None, None))[1]
     file = Path(path)
     if not file.exists():
         return None
@@ -177,7 +191,7 @@ def refresh_forecasts(settings: Optional[Settings] = None, now: Optional[datetim
             if zone is None or not zone.active:
                 continue
             data = zone_series(session, zone_id, settings, end=end, lookback_days=LOOKBACK_DAYS)
-            if len(data) < 2 * spd or not data.observed[-max(1, 60 // freq):].any():
+            if len(data) < 2 * spd + 2 or not data.observed[-max(1, 60 // freq):].any():
                 continue
             yhat = np.maximum(pack["model"].predict(data, len(data) - 1, horizon), 0.0)
             lo, hi = pack["intervals"].apply(yhat)

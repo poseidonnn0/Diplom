@@ -1,257 +1,237 @@
-// Главная страница: карточки зон, лента «факт и прогноз», типовая неделя.
-setupCharts();
+'use strict';
+let overview, active=null, span=24, timeline, plot, selection, cursor, chosenTime;
+let requestNo=0, planNo=0, heatNo=0;
+const weekdays=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+const colors=['#5b51d9','#11927c','#df874e','#5789cf'];
+const hour=n=>pad(n)+':00';
+options($('from'),Array.from({length:24},(_,i)=>[i*60,hour(i)]),0);
+options($('to'),Array.from({length:24},(_,i)=>[(i+1)*60,hour(i+1)]),1440);
+const names={free:'Свободно',moderate:'Умеренно',busy:'Мест мало',unknown:'Нет данных'};
 
-const zonesBox = document.getElementById('zones');
-const summary = document.getElementById('summary');
-const sourcePill = document.getElementById('source');
-const modelNote = document.getElementById('model');
-const noForecast = document.getElementById('no-forecast');
-const weekBox = document.getElementById('week');
-const SOURCE_NAMES = { demo: 'Имитация', video: 'Видео', off: 'Сбор выключен' };
-const DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-
-let selected = Number(localStorage.getItem('zone')) || null;
-let chart = null;
-const visit = document.getElementById('visit');
-const visitTime = document.getElementById('visit-time');
-const visitResult = document.getElementById('visit-result');
-
-function showVisit(data) {
-  visit.hidden = !data.has_forecast;
-  if (visit.hidden) return;
-  const previous = visitTime.value;
-  const options = [];
-  data.forecast.forEach((value, i) => {
-    if (value === null) return;
-    const label = `${data.days[i]} · ${data.labels[i]}`;
-    const option = new Option(label, label);
-    option.dataset.index = i;
-    options.push(option);
-  });
-  visitTime.replaceChildren(...options);
-  const old = options.findIndex(option => option.value === previous);
-  visitTime.selectedIndex = old >= 0 ? old : Math.min(1, options.length - 1);
-  visitTime.onchange = () => {
-    const i = Number(visitTime.selectedOptions[0].dataset.index);
-    const count = data.forecast[i];
-    const capacity = data.zone.capacity;
-    visitResult.replaceChildren(
-      el('strong', { text: `В среднем ${num(count, 1)} из ${capacity} мест` }),
-      el('span', { text: `Диапазон на ${data.freq_minutes} мин · ${num(data.lo[i], 1)}–${num(data.hi[i], 1)} чел.` })
-    );
-    chart.options.plugins.markers.visit = i;
-    chart.update('none');
-  };
-  visitTime.onchange();
+function zoneCard(z,i) {
+  const count=z.count, free=count==null?null:Math.max(0,z.capacity-count);
+  const title=count==null?'Нет замера':count>z.capacity?`Сверх нормы на ${count-z.capacity}`:`Свободно ${free}`;
+  const scale=Math.min(z.capacity,28);
+  const seats=el('span',{class:'seats','aria-hidden':'true'});
+  for(let k=0;k<scale;k++) seats.append(el('i',{class:z.load!=null&&k<Math.round(z.load*scale)?'filled':''}));
+  const card=el('button',{class:'zone','aria-pressed':String(z.id===active),'data-id':z.id,onclick:()=>changeZone(z.id)},
+    el('span',{class:'spread'},el('span',{class:'name',text:z.name}),el('span',{class:'pill '+z.status},el('i',{class:'dot'}),names[z.status])),
+    el('span',{class:'spread mt-sm'},el('span',{class:'zone-value'},num(count,0),el('span',{text:' / '+z.capacity})),el('span',{class:'note',text:title})),seats);
+  card.style.setProperty('--zone',WORK==='demo'?colors[i%colors.length]:z.color);
+  card.title=`${z.name} — ${pct(z.load)}, ${z.updated||'нет данных'}, показать на графике`;
+  return card;
 }
-
-
-const cards = new Map();
-
-function hintFor(zone) {
-  const tip = zone.insight;
-  if (!tip) return '';
-  if (zone.status !== 'free' && tip.free_time) return `Свободнее станет около ${tip.free_time}`;
-  if (tip.busy_time) return `Высокая загрузка около ${tip.busy_time}`;
-  if (tip.peak_value >= 1 && tip.peak_value >= 0.5 * zone.capacity) return `Пик около ${tip.peak_time}, до ${Math.round(tip.peak_value)} чел.`;
-  return 'В ближайшие 12 ч загрузка ниже 50 %';
+async function loadOverview(manual=false){
+  try{
+    $('reload').disabled=true;
+    overview=await api('/api/overview');
+    const o=overview;
+    $('clock').textContent=o.now.slice(11);
+    $('today').textContent=o.now.slice(0,10)+' — '+(TZ==='Europe/Kaliningrad'?'Калининград':TZ);
+    const paused=['error','stopped'].includes(o.source.state);
+    const closed=WORK==='demo'&&(+o.now.slice(11,13)<8||+o.now.slice(11,13)>=22);
+    $('summary').textContent=(o.total==null?`С показаниями ${o.known} из ${o.zones.length} зон`:
+      `${paused?'Последний замер —':closed?'Закрыто —':'Сейчас'} ${o.total} из ${o.capacity} мест занято, ${pct(o.total/o.capacity)}`)+(WORK==='demo'?'. Часы работы 08:00–22:00':'');
+    const error=o.source.error?o.source.error+'. Проверьте раздел «Камера и зоны»':
+      paused?'Источник обзора выключен. Управление доступно в разделе «Сбор данных».':'';
+    setMessage($('dash-error'),error,'warn');
+    if(!o.zones.length){$('zones').replaceChildren(empty('Добавьте зоны в разделе «Камера и зоны».'));return;}
+    if(!o.zones.some(z=>z.id===active))active=o.zones[0].id;
+    const focus=document.activeElement?.dataset.id;
+    $('zones').replaceChildren(...o.zones.map(zoneCard));
+    if(focus)$('zones').querySelector(`[data-id="${focus}"]`)?.focus({preventScroll:true});
+    const old=$('filter-zone').value;
+    options($('filter-zone'),[['','Во всех зонах'],...o.zones.map(z=>[z.id,z.name])],old);
+    const keepPoint=timeline?.zone?.id===active&&selection!=null?{begin:timeline.labels[selection],date:timeline.days[selection]}:null;
+    await Promise.all([loadSeries(keepPoint),$('peaks').hidden?loadPlan():loadPeaks(),loadHeat()]);
+    if(manual)toast('Данные обновлены');
+  }catch(e){setMessage($('dash-error'),e.message+'. Проверьте, запущен ли сервер','error');}
+  finally{$('reload').disabled=false;}
 }
-
-function renderCards(zones) {
-  const seen = new Set();
-  for (const zone of zones) {
-    seen.add(zone.id);
-    let card = cards.get(zone.id);
-    if (!card) {
-      card = el('button', { class: 'zone', type: 'button', onclick: () => select(zone.id) },
-        el('div', { class: 'name' }, el('i'), el('span')),
-        el('div', { class: 'count' }, el('b'), el('span')),
-        el('div', { class: 'meter' }, el('i')),
-        el('div', { class: 'state' }),
-        el('div', { class: 'hint' }));
-      cards.set(zone.id, card);
-      zonesBox.append(card);
-    }
-    card.dataset.status = zone.status;
-    card.setAttribute('aria-pressed', String(zone.id === selected));
-    card.querySelector('.name i').style.background = zone.color;
-    card.querySelector('.name span').textContent = zone.name;
-    card.querySelector('.count b').textContent = zone.count === null ? '—' : zone.count;
-    card.querySelector('.count span').textContent = `из ${zone.capacity} мест`;
-    card.querySelector('.meter i').style.width = `${Math.min(100, Math.round((zone.load || 0) * 100))}%`;
-    card.querySelector('.state').textContent = STATUS[zone.status];
-    card.querySelector('.hint').textContent = hintFor(zone);
-  }
-  for (const [id, card] of cards) if (!seen.has(id)) { card.remove(); cards.delete(id); }
+function pickPoint(i){
+  if(!timeline)return;
+  selection=i;
+  cursor.index=i;
+  const {labels,days,observed,forecast,lo,hi,now_index,zone}=timeline;
+  const future=i>=now_index, value=future?forecast[i]:observed[i];
+  $('point').value=i;
+  $('when').textContent=`${days[i]} ${labels[i]} — ${future?'Прогноз':'Факт'}`;
+  $('value').textContent=value==null?'Нет замера':`${num(value,1)} чел.`;
+  $('meaning').textContent=value==null?'В этом интервале данных нет':
+    future?`Диапазон ${num(lo[i],1)}–${num(hi[i],1)} чел.. В среднем занято ${pct(value/zone.capacity)}`:
+      `Среднее за ${STEP} мин — ${pct(value/zone.capacity)} мест`;
+  $('point').setAttribute('aria-valuetext',$('when').textContent+' '+$('value').textContent);
+  plot.draw();
 }
-
-async function loadOverview() {
+async function loadSeries(focus=null) {
+  const id=++requestNo;
   try {
-    const data = await api('/api/overview');
-    if (!data.zones.length) {
-      summary.textContent = 'Зон пока нет. Добавьте их на странице «Управление».';
+    let a=await api(`/api/zones/${active}/timeline?back_hours=${span===6?3:6}`);
+    if(id!==requestNo)return;
+    const limit=a.now_index+Math.round(span*60/STEP);
+    for(const k of ['days','labels','observed','forecast','lo','hi'])a[k]=a[k].slice(0,limit);
+    timeline=a;
+    $('chart-title').textContent='Загрузка. '+a.zone.name;
+    $('model').textContent=a.has_forecast?(overview.model?.title||'Модель')+`, расчёт в ${a.issued}`:`Завершённые интервалы по ${a.freq_minutes} мин`;
+    $('no-forecast').hidden=a.has_forecast;
+    $('no-forecast').textContent=WORK==='sample'?'Ролик показывает работу детектора. Для прогноза нужна история минимум за 10 суток. Готовые результаты есть в разделе «Эксперимент».':'Нет свежего прогноза. Нужна обученная модель и свежие замеры. Проверьте источник и эксперимент.';
+    $('point').max=a.labels.length-1;
+    const marks=[];
+    if(a.has_forecast)marks.push({index:a.now_index,text:'Сейчас'});
+    cursor={index:null,color:'#5b51d984',solid:true};
+    marks.push(cursor);
+    plot=makePlot('timeline',a.labels,forecastSeries(a.observed,a.forecast,a.lo,a.hi,
+      {label:'Вместимость',data:a.labels.map(()=>a.zone.capacity),color:'#a7afc3'}),
+      {marks,pick:pickPoint,labels:a.labels.map((t,i)=>a.days[i]+' '+t),max:a.zone.capacity});
+    chartKey($('keys'),plot);
+    let at=focus?a.labels.findIndex((t,i)=>t===focus.begin&&a.days[i]===focus.date):-1;
+    if(at<0 && a.has_forecast && WORK==='demo'){
+      at=a.forecast.reduce((best,n,k)=>n!=null&&(best<0||n>a.forecast[best])?k:best,-1);
+    }
+    pickPoint(at>=0?at:Math.min(a.labels.length-1,a.now_index+Math.round(60/STEP)-1));
+  }catch(e){if(id===requestNo)setMessage($('dash-error'),e.message,'error');}
+}
+async function changeZone(id,focus=null){
+  active=id;markPeak();
+  for(const node of $('zones').children)node.setAttribute('aria-pressed',String(+node.dataset.id===id));
+  if(innerWidth<651){
+    const target=$('zones').querySelector('[aria-pressed=true]');
+    if(target)$('zones').scrollLeft+=target.getBoundingClientRect().left-$('zones').getBoundingClientRect().left-3;
+  }
+  if(focus){span=24;toggleGroup($('range'),span);}
+  await Promise.all([loadSeries(focus),loadHeat()]);
+  if(focus||innerWidth<860)$('chart-title').closest('section').scrollIntoView({block:'center'});
+}
+function planItem(item,index) {
+  const time=`${item.begin}–${item.finish}`;
+  if(index)return el('button',{onclick:()=>changeZone(item.id,item)},el('span',{text:item.zone+' — '+item.date}),el('strong',{text:time+(item.robust?'':' *')}));
+  let text=item.robust?`С запасом на ошибку прогноза свободно ${item.seats} из ${item.capacity} мест.`:
+    `По средней оценке свободно ${item.expected} мест. При высокой загрузке группе может не хватить места.`;
+  return el('button',{class:'plan'+(item.robust?'':' risk'),onclick:()=>changeZone(item.id,item),title:'Показать начало на графике'},
+    el('span',{class:'day'},item.zone+' — '+item.day.toLowerCase(),icon('arrow')),el('strong',{text:time}),el('p',{text}));
+}
+async function loadPlan(){
+  let seq=++planNo;
+  const root=$('choices'),party=Number($('party').value);
+  if(!Number.isInteger(party)||party<1||party>10000){
+    root.replaceChildren(sub('Укажите целое число от 1 до 10 000.'));return;
+  }
+  $('less').disabled=party<=1;$('more').disabled=party>=10000;
+  let p=new URLSearchParams({group:party,minutes:$('duration').value,preference:$('priority').value,
+    earliest:$('from').value,latest:$('to').value});
+  if($('filter-zone').value)p.set('zone_id',$('filter-zone').value);
+  try{
+    const r=await api('/api/visit?'+p);
+    if(seq!==planNo)return;
+    $('schedule').textContent=`Время работы ${hour(r.hours.start)}–${hour(r.hours.end)}`;
+    if(!r.choices.length){
+      root.replaceChildren(empty(r.paused?'Источник выключен. Возобновите показ для выбора времени.':!r.available.length?'Нет свежего прогноза. Для примера откройте демо.':'Подходящего времени нет. Смените период, длительность или зону.'));
+      $('reserve').textContent='Для визита проверяются все интервалы подряд в течение суток.';
       return;
     }
-    if (!data.zones.some((zone) => zone.id === selected)) selected = data.zones[0].id;
-    renderCards(data.zones);
-    summary.textContent = data.total === null
-      ? `Свежих подсчётов нет. Обновлено ${data.now}`
-      : `Занято мест в помещении — ${data.total} из ${data.capacity}. Обновлено ${data.now}`;
-    const mode = data.source.mode || 'off';
-    sourcePill.className = `pill ${data.source.state === 'running' ? 'on' : data.source.state === 'error' ? 'err' : ''}`;
-    sourcePill.querySelector('span').textContent =
-      data.source.state === 'error' ? `${SOURCE_NAMES[mode]}, ошибка` : SOURCE_NAMES[mode];
-    sourcePill.title = data.source.error || '';
-    modelNote.textContent = data.model ? `Модель «${data.model.title}», обучена ${data.model.trained}` : '';
-    return data;
-  } catch (error) {
-    summary.textContent = `Не удалось загрузить данные. ${error.message}`;
+    root.replaceChildren(planItem(r.choices[0],0));
+    if(r.choices.length>1)root.append(el('details',{class:'alternatives'},
+      el('summary',{text:'Ещё варианты — '+(r.choices.length-1)}),...r.choices.slice(1).map((item,i)=>planItem(item,i+1))));
+    $('reserve').textContent=(r.available.length<r.requested?`Свежие данные для ${r.available.length} из ${r.requested} зон. `:'')+
+      (r.choices.slice(1).some(v=>!v.robust)?'* Возможна нехватка мест. ':'')+'Выберите время, чтобы увидеть его на графике. Это не бронь.';
+  }catch(e){if(seq===planNo)root.replaceChildren(sub(e.message));}
+}
+let peakRequest=0,peakData=null;
+function markPeak(){
+  for(const button of $('peak-list').querySelectorAll('button'))
+    button.setAttribute('aria-pressed',String(+button.dataset.zone===active));
+}
+function peakCard(row){
+  const time=row.date+' '+row.begin;
+  const period=row.from_time&&row.from_time.slice(0,5)===row.to_time.slice(0,5)?
+    row.from_time.slice(6)+'–'+row.to_time.slice(6):row.from_time+' — '+row.to_time;
+  const note=row.high?`${period}, ${row.minutes} мин подряд`:'Ниже выбранного порога';
+  const count=peakData.upper?row.upper:row.peak;
+  return el('button',{class:'peak-row','data-zone':row.id,onclick:()=>changeZone(row.id,row),title:'Показать пик на графике'},
+    el('span',{class:'spread'},el('strong',{text:row.zone}),el('span',{text:pct(row.ratio,1),class:'pill '+(row.high?'warn':'neutral')})),
+    sub(time+' — '+num(count,1)+' из '+row.capacity+' мест'),sub(note));
+}
+async function loadPeaks(){
+  const seq=++peakRequest;
+  if($('peaks').hidden)return;
+  const showUpper=$('peak-mode').value==='upper';
+  const threshold=$('peak-threshold').value;
+  const list=$('peak-list');
+  $('save-peaks').hidden=true;
+  try{
+    const result=await api('/api/peaks?threshold='+threshold+'&upper='+showUpper);
+    if(seq!==peakRequest)return;
+    peakData=result;
+    const rows=result.zones;
+    $('peak-count').textContent=`В часы работы ${hour(result.hours.start)}–${hour(result.hours.end)}. Расчёт для ${rows.length} из ${result.requested} зон.`;
+    $('peak-meaning').textContent=(showUpper?'Верхняя граница показывает возможную нагрузку с запасом на ошибку. ':'По ожидаемому числу людей. ')+
+      'Период охватывает соседние интервалы у пика с загрузкой от '+threshold+' %. Нажмите зону для просмотра пика.';
+    if(!rows.length){
+      list.replaceChildren(empty(result.paused?'Источник выключен. Для расчёта возобновите показ.':'Нет свежего прогноза на рабочие часы. Для примера запустите демо.'));
+      $('peak-meaning').textContent='';
+      return;
+    }
+    list.replaceChildren(...rows.map(peakCard));
+    markPeak();
+    $('save-peaks').hidden=false;
+  }catch(e){
+    if(seq===peakRequest){list.replaceChildren(sub(e.message));$('peak-count').textContent=$('peak-meaning').textContent='';}
   }
 }
-
-const markers = {
-  id: 'markers',
-  afterDatasetsDraw(c) {
-    const { ctx, chartArea: area, scales: { x, y } } = c;
-    const options = c.options.plugins.markers || {};
-    ctx.save();
-    ctx.font = "600 13px 'Sofia Sans', sans-serif";
-    if (options.capacity && options.capacity <= y.max) {
-      const py = y.getPixelForValue(options.capacity);
-      ctx.strokeStyle = COLORS.sage; ctx.setLineDash([6, 6]); ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(area.left, py); ctx.lineTo(area.right, py); ctx.stroke();
-    }
-    if (Number.isInteger(options.now)) {
-      const half = (x.getPixelForValue(1) - x.getPixelForValue(0)) / 2;
-      const px = x.getPixelForValue(options.now) - half;
-      ctx.strokeStyle = COLORS.mist; ctx.setLineDash([3, 4]); ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(px, area.top + 16); ctx.lineTo(px, area.bottom); ctx.stroke();
-      ctx.fillStyle = COLORS.mist; ctx.textAlign = 'center';
-      ctx.fillText('сейчас', px, area.top + 10);
-    }
-    if (Number.isInteger(options.visit)) {
-      const px = x.getPixelForValue(options.visit);
-      const py = y.getPixelForValue(c.data.datasets[0].data[options.visit]);
-      ctx.strokeStyle = COLORS.amber; ctx.lineWidth = 1.5; ctx.setLineDash([]);
-      ctx.beginPath(); ctx.moveTo(px, area.top + 17); ctx.lineTo(px, area.bottom); ctx.stroke();
-      ctx.fillStyle = COLORS.amber;
-      ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.restore();
-  },
+$('show-peaks').onclick=()=>{
+  $('planner').hidden=true;$('peaks').hidden=false;
+  $('show-visit').focus({preventScroll:true});
+  loadPeaks();
 };
-
-function drawTimeline(data) {
-  noForecast.hidden = data.has_forecast;
-  if (!data.has_forecast) noForecast.textContent = 'Нет прогноза на сегодня. Проверьте свежесть данных и наличие модели. Для обучения нужно от 10 суток истории.';
-  const top = Math.max(data.zone.capacity, ...data.observed.filter((v) => v !== null),
-    ...data.hi.filter((v) => v !== null), 1);
-  const config = {
-    data: {
-      labels: data.labels,
-      datasets: [
-        { type: 'line', label: 'Прогноз', data: data.forecast, borderColor: COLORS.amber, borderWidth: 3,
-          pointRadius: 0, pointHitRadius: 8, tension: 0.3, order: 1 },
-        { type: 'bar', label: 'Наблюдения', data: data.observed, backgroundColor: COLORS.mist, borderRadius: 3,
-          barPercentage: 0.82, categoryPercentage: 1, order: 2 },
-        { type: 'line', label: 'hi', data: data.hi, borderWidth: 0, pointRadius: 0, fill: '+1',
-          backgroundColor: COLORS.band, tension: 0.3, order: 3 },
-        { type: 'line', label: 'lo', data: data.lo, borderWidth: 0, pointRadius: 0, fill: false, tension: 0.3, order: 3 },
-      ],
-    },
-    options: {
-      interaction: { mode: 'index', intersect: false },
-      scales: {
-        x: {
-          grid: { display: false }, border: { color: COLORS.grid },
-          ticks: {
-            autoSkip: false, maxRotation: 0,
-            callback(value) {
-              const label = data.labels[value];
-              if (!label.endsWith(':00')) return null;
-              const hour = Number(label.slice(0, 2));
-              if (hour === 0) return data.days[value];
-              const every = this.chart.width < 640 ? 6 : 3;  // на узком экране подписи реже
-              return hour % every === 0 ? label : null;
-            },
-          },
-        },
-        y: { beginAtZero: true, suggestedMax: Math.ceil(top * 1.08), grid: { color: COLORS.grid },
-             border: { display: false }, ticks: { precision: 0 } },
-      },
-      plugins: {
-        legend: { display: false },
-        markers: { now: data.now_index, capacity: data.zone.capacity },
-        tooltip: {
-          filter: (item) => item.dataset.label === 'Прогноз' || item.dataset.label === 'Наблюдения',
-          callbacks: {
-            title: (items) => `${data.days[items[0].dataIndex]}, ${items[0].label}`,
-            label(item) {
-              if (item.raw === null) return null;
-              if (item.dataset.label === 'Наблюдения') return ` Наблюдение ${num(item.raw, 1)} чел.`;
-              const i = item.dataIndex;
-              return ` Прогноз ${num(item.raw, 1)} чел., диапазон ${num(data.lo[i], 1)}–${num(data.hi[i], 1)}`;
-            },
-          },
-        },
-      },
-    },
-    plugins: [markers],
-  };
-  if (chart) chart.destroy();
-  chart = new Chart(document.getElementById('timeline'), config);
-  showVisit(data);
-  document.getElementById('chart-title').textContent = `Факт и прогноз, ${data.zone.name}`;
-}
-
-function drawWeek(data) {
-  weekBox.replaceChildren(el('div'));
-  for (let hour = 0; hour < 24; hour += 1) {
-    weekBox.append(el('div', { class: 'h', text: hour % 3 === 0 ? String(hour) : '' }));
-  }
-  data.cells.forEach((row, day) => {
-    weekBox.append(el('div', { class: 'd', text: DAYS[day] }));
-    row.forEach((value, hour) => {
-      const cell = el('div', { class: 'c' });
-      if (value !== null) {
-        const share = Math.min(1, Math.max(0, value));
-        cell.style.background = `color-mix(in srgb, #0E4439 ${Math.round(share * 100)}%, #E2E9E0)`;
-        cell.title = `${DAYS[day]}, ${hour}:00, в среднем ${Math.round(value * 100)} % мест`;
+$('show-visit').onclick=()=>{
+  peakRequest++;$('peaks').hidden=true;$('planner').hidden=false;
+  $('show-peaks').focus({preventScroll:true});loadPlan();
+};
+$('peak-threshold').onchange=$('peak-mode').onchange=loadPeaks;
+$('save-peaks').onclick=()=>{
+  if(!peakData?.zones.length)return;
+  csv([['Режим','Зона','Расчёт','Часовой пояс','Мест','Критерий','Порог, %','Время пика','Прогноз, чел.',
+    'Верхняя граница, чел.','Загрузка по критерию, %','Начало периода','Конец периода','Подряд у пика, мин',
+    'Всего от порога, мин','Учтено рабочих минут'],...peakData.zones.map(r=>[
+      $('mode').textContent.trim(),r.zone,r.issued,TZ,r.capacity,peakData.upper?'Верхняя граница':'Прогноз',
+      peakData.threshold,r.date+' '+r.begin,r.peak,r.upper,Math.round(r.ratio*10000)/100,r.from_time,r.to_time,
+      r.minutes,r.total_minutes,r.accounted_minutes])],'peaks.csv');
+};
+async function loadHeat(){
+  const req=++heatNo;
+  try{
+    const a=await api(`/api/zones/${active}/week?weeks=${$('weeks').value}`);
+    if(req!==heatNo)return;
+    const [start,end]=WORK==='demo'?[8,22]:[0,24];
+    $('week-sub').textContent=`${a.zone}, доля занятых мест в среднем за час`;
+    const w=$('week');w.replaceChildren(el('span'));w.style.setProperty('--hours',end-start);
+    for(let i=start;i<end;i++)w.append(el('span',{text:pad(i)}));
+    $('week-info').textContent='Выберите ячейку, чтобы увидеть среднюю загрузку. Штриховка означает пропуск.';
+    for(let day=0;day<7;day++){
+      w.append(el('span',{text:weekdays[day]}));
+      for(let h=start;h<end;h++){
+        const val=a.cells[day][h];
+        const description=`${weekdays[day]} — ${hour(h)}–${hour(h+1)} — `+(val==null?'нет данных':`занято ${pct(val)}, около ${num(val*a.capacity,1)} чел.`);
+        const b=el('button',{class:'heat'+(val==null?' blank':''),title:description,'aria-label':description});
+        if(val!=null)b.style.setProperty('--color',`color-mix(in srgb,#5541db ${Math.min(100,val*100)}%,#f0f0fe)`);
+        b.onclick=b.onfocus=b.onmouseenter=()=>{
+          w.querySelector('.current')?.classList.remove('current');b.classList.add('current');
+          $('week-info').textContent=description;
+        };
+        w.append(b);
       }
-      weekBox.append(cell);
-    });
-  });
-  document.getElementById('week-title').textContent = `Типовая неделя, ${data.zone}`;
+    }
+  }catch(e){if(req===heatNo)$('week').replaceChildren(sub(e.message));}
 }
-
-async function loadZone() {
-  if (!selected) return;
-  const id = selected;
-  try {
-    const [timeline, week] = await Promise.all([
-      api(`/api/zones/${selected}/timeline`), api(`/api/zones/${selected}/week`),
-    ]);
-    if (id !== selected) return;
-    drawTimeline(timeline);
-    drawWeek(week);
-  } catch (error) {
-    if (id !== selected) return;
-    visit.hidden = true;
-    noForecast.hidden = false;
-    noForecast.textContent = `Не удалось загрузить график. ${error.message}`;
-  }
-}
-
-function select(id) {
-  selected = id;
-  localStorage.setItem('zone', String(id));
-  for (const [zoneId, card] of cards) card.setAttribute('aria-pressed', String(zoneId === id));
-  loadZone();
-}
-
-(async () => {
-  await loadOverview();
-  await loadZone();
-  setInterval(loadOverview, 5000);
-  setInterval(loadZone, 60000);
-})();
+$('point').oninput=e=>pickPoint(+e.target.value);
+bindGroup('range',24,key=>{span=+key;loadSeries();});
+$('weeks').onchange=loadHeat;
+$('reload').onclick=()=>loadOverview(true);
+for(const id of ['duration','filter-zone','priority','from','to'])$(id).onchange=loadPlan;
+$('party').oninput=loadPlan;
+$('more').onclick=()=>{$('party').stepUp();loadPlan();};
+$('less').onclick=()=>{$('party').stepDown();loadPlan();};
+$('save-plot').onclick=()=>savePlot('timeline',$('chart-title').textContent,
+  `${$('mode').textContent.trim()} — ${overview.now} — ${$('model').textContent}`, 'forecast.png');
+loadOverview();
+setInterval(()=>{if(!document.hidden&&!document.activeElement?.matches('input,select')&&!$('reload').disabled)loadOverview();},60000);

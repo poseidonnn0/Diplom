@@ -21,6 +21,8 @@ def cmd_serve(args) -> None:
 
     if args.source:
         os.environ["OCC_SOURCE"] = args.source
+    if args.command == "serve":
+        os.environ["OCC_WORKSPACE"] = "local"
     from .api.app import create_app
 
     app = create_app()
@@ -29,18 +31,24 @@ def cmd_serve(args) -> None:
         app.state.manager.startup_url = "data/samples/test_video.mp4"
     if getattr(args, "open_browser", False):
         import threading
+        import secrets
+        import json
         import urllib.request
         import webbrowser
+
+        if args.host == "127.0.0.1" and (args.command in ("sample", "demo") or not app.state.manager.settings.admin_password):
+            app.state.local_login = secrets.token_urlsafe(24)
 
         def open_when_ready():
             url = f"http://127.0.0.1:{args.port}"
             for _ in range(60):
                 try:
                     with urllib.request.urlopen(url + "/api/health", timeout=1) as response:
-                        if response.status == 200:
-                            webbrowser.open(url)
+                        if response.status == 200 and json.load(response).get("instance") == app.state.instance:
+                            fragment = "#local=" + app.state.local_login if app.state.local_login else ""
+                            webbrowser.open(url + fragment)
                             return
-                except OSError:
+                except (OSError, ValueError, AttributeError):
                     pass
                 time.sleep(0.5)
 
@@ -49,42 +57,36 @@ def cmd_serve(args) -> None:
 
 
 def cmd_sample(args) -> None:
-    """Ролик из репозитория в отдельной базе, даже если в .env настроена камера."""
-    os.environ["OCC_DATABASE_URL"] = "sqlite:///data/sample.db"
+    """Локальный ролик в памяти. Камеры из .env здесь не включаются."""
+    os.environ["OCC_DATABASE_URL"] = "sqlite:///:memory:"
+    os.environ["OCC_WORKSPACE"] = "sample"
+    os.environ["OCC_RECORD_COUNTS"] = "false"
     os.environ["OCC_ARTIFACTS_DIR"] = "data/models/sample"
     os.environ["OCC_VIDEO_LOOP"] = "true"
+    os.environ["OCC_VIDEO_URL"] = "data/samples/test_video.mp4"
     os.environ["OCC_WEIGHTS"] = "yolov8n.pt"
     args.host, args.source, args.sample = "127.0.0.1", "video", True
     cmd_serve(args)
 
 
-def cmd_demo(args) -> None:
-    """Отдельная БД. После перерыва восстанавливаем только имитацию."""
-    from datetime import timedelta
-
-    os.environ["OCC_DATABASE_URL"] = "sqlite:///data/demo.db"
+def prepare_demo():
+    """Временная имитация. Данные и модели не пишутся на диск."""
+    os.environ["OCC_DATABASE_URL"] = "sqlite:///:memory:"
+    os.environ["OCC_WORKSPACE"] = "demo"
+    os.environ["OCC_SOURCE"] = "demo"
+    os.environ["OCC_RECORD_COUNTS"] = "false"
     os.environ["OCC_ARTIFACTS_DIR"] = "data/models/demo"
-    from .config import get_settings
-    from .db import init_db, session_scope
+    from .db import init_db
     from .forecast import service
-    from .store import check_collector_source, data_bounds
-    from .timeutil import utcnow
 
     init_db()
-    check_collector_source("demo")
-    with session_scope() as session:
-        first, last, _ = data_bounds(session)
-        run = service.active_run(session)
-    stale = last is None or last < utcnow() - timedelta(minutes=15)
-    if stale or last - first < timedelta(days=10):
-        print("Подготовка имитации за 45 дней…")
-        cmd_demo_data(argparse.Namespace(clear=False, days=45, seed=42, after=last))
-    if (run is None or not run.artifact or not Path(run.artifact).is_file()
-            or "selection_mae" not in run.metrics or run.created_at < utcnow() - timedelta(days=7)):
-        print("Первый запуск. Сравнение четырёх моделей может занять несколько минут…")
-        cmd_train(argparse.Namespace(no_neural=True, only=None))
-    elif stale:
-        service.refresh_forecasts(get_settings())
+    print("Готовлю временный пример за 45 дней. Рабочие данные не меняются.")
+    cmd_demo_data(argparse.Namespace(clear=False, days=45, seed=42, after=None))
+    cmd_train(argparse.Namespace(no_neural=True, only=service.QUICK_MODELS))
+
+
+def cmd_demo(args) -> None:
+    prepare_demo()
     args.host, args.source = "127.0.0.1", "demo"
     cmd_serve(args)
 
@@ -109,6 +111,8 @@ def cmd_demo_data(args) -> None:
     frame = generate_history(zones, args.days, utcnow(), settings.timezone, seed=args.seed)
     if getattr(args, "after", None) is not None:
         frame = frame[frame["ts"] > args.after]
+    if settings.workspace == "demo":
+        frame = frame.loc[frame.ts.dt.minute % 5 == 0]
     written = insert_observations(frame, source="demo")
     print(f"Добавлено {written} демо-записей по {len(zones)} зонам.")
 
@@ -165,7 +169,9 @@ def cmd_collect(args) -> None:
     manager.start()
     if manager.collector is None:
         sys.exit("Источник выключен. Задайте OCC_SOURCE=demo или OCC_SOURCE=video.")
-    print("Сбор запущен. Остановить: Ctrl+C.")
+    print("Запись чисел в рабочую базу включена." if get_settings().record_counts
+          else "Подсчёт без записи на диск. Только текущие значения.")
+    print("Для остановки нажмите Ctrl+C.")
     try:
         while True:
             time.sleep(10)
@@ -173,7 +179,7 @@ def cmd_collect(args) -> None:
             print(f"{info['state']:9s} {info.get('counts')} {info.get('error') or ''}")
     except KeyboardInterrupt:
         manager.stop()
-        print("Сбор остановлен, последняя минута записана.")
+        print("Сбор остановлен.")
 
 
 def cmd_count_video(args) -> None:
@@ -222,15 +228,16 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--source", choices=["off", "demo", "video"], help="источник подсчётов на этот запуск")
+    serve.add_argument("--open", action=argparse.BooleanOptionalAction, dest="open_browser", help="открыть браузер")
     serve.set_defaults(func=cmd_serve)
 
     preview = sub.add_parser("demo", help="показать прогноз в изолированной демо-базе")
-    preview.add_argument("--open", action="store_true", dest="open_browser", help="открыть браузер")
+    preview.add_argument("--open", action=argparse.BooleanOptionalAction, dest="open_browser", help="открыть браузер")
     preview.add_argument("--port", type=int, default=8000)
     preview.set_defaults(func=cmd_demo)
 
     sample = sub.add_parser("sample", help="показать детекцию на тестовом видео в отдельной базе")
-    sample.add_argument("--open", action="store_true", dest="open_browser", help="открыть браузер")
+    sample.add_argument("--open", action=argparse.BooleanOptionalAction, dest="open_browser", help="открыть браузер")
     sample.add_argument("--port", type=int, default=8001)
     sample.set_defaults(func=cmd_sample)
 
