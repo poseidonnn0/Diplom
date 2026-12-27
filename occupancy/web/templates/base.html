@@ -77,7 +77,7 @@
       <div class="tabs" id="snapshot-view">
         <button type="button" data-value="visible">Текущий экран</button>
         <button type="button" data-value="full">Вся страница</button>
-        {% if active == 'comparison' %}<button type="button" data-value="panel">Только результат</button>{% endif %}
+        {% if active in ('comparison', 'models') %}<button type="button" data-value="panel" hidden>Только результат</button>{% endif %}
       </div>
       <label class="check"><input type="checkbox" id="snapshot-menu" checked>С меню</label>
     </div>

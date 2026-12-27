@@ -128,6 +128,7 @@ function renderTrace(){
     ...labels.map((t,i)=>[date,t,y[i],m[i],lower[i],upper[i],base[i],errors[i]])],'campus-day.csv');
 }
 function exportMetrics(){
+  if(view==='controls')return gymControls.save();
   const out=[['Неделя с','Неделя по','Метод','Выбран','Горизонт','MAE выбора по всем шагам','MAE теста','RMSE','Смещение','Покрытие, доля','Пар','Источник']];
   for(const w of G.windows)for(const [id,m] of Object.entries(w.models))for(const [h,row] of [['',m],...Object.entries(m.at)]){
     if(row)out.push([w.test_start,w.end,G.titles[id],Number(w.selected===id),h?lead(h):'Все',m.selection_mae,row.mae,row.rmse,row.bias,row.coverage,row.pairs,'Campus Gym, nsrose7224, Kaggle, ODbL']);
@@ -167,13 +168,17 @@ function showAblation(){
 }
 function renderGym(){
   toggleGroup($('views'),view);
-  for(const key of ['rank','replay','method','visits'])$(key).hidden=key!==view;
-  for(const id of ['research-kpis','finding','pair-note','gym-horizon'])$(id).hidden=view!=='rank';
+  for(const key of ['rank','replay','method','visits','controls'])$(key).hidden=key!==view;
+  for(const id of ['research-kpis','finding','pair-note'])$(id).hidden=view!=='rank';
+  const hasLead=view==='rank'||view==='controls';
+  $('gym-horizon').hidden=!hasLead;
   $('gym-filters').classList.toggle('short',view!=='rank');
-  $('horizon').disabled=view!=='rank';
+  $('horizon').disabled=!hasLead;
   $('candidate').disabled=view==='method';
-  if(view!=='rank')$('horizon').value='';
+  if(!hasLead)$('horizon').value='';
   if(view==='method')$('candidate').value='adaptive';
+  gymControls.toggle(view==='controls');
+  if(view==='controls')return;
   showRanking();
   if(view==='visits')renderVisits();
   if(view==='replay')renderTrace();
@@ -188,7 +193,13 @@ async function loadResearch(){
     options($('window'),[['','Все 8 недель'],...G.windows.map((w,i)=>[i,weekLabel(w)])],'');
     if($('check-period'))options($('check-period'),G.windows.map((w,i)=>[i,weekLabel(w)]),G.windows.length-1);
     options($('baseline'),labels(),'weekly_profile');
-    $('data-note').textContent=`${num(G.rows,0)} исходных строк, 8 тестовых недель, ${labels().length} методов, реальные измерения`;
+    if(view==='controls'){
+      const params=new URLSearchParams(location.search);
+      const index=G.windows.findIndex(w=>w.test_start===params.get('week'));
+      const leadValue=params.get('lead');
+      if(index>=0)$('window').value=String(index);
+      if(['1','4','12','24','48','96'].includes(leadValue))$('horizon').value=leadValue;
+    }
     $('hash').textContent='Версии ПО — '+Object.entries(G.software).map(([k,v])=>k+' '+v).join(', ')+'. SHA-256 исходного CSV — '+G.csv_sha256;
     traceOptions();
   }
@@ -268,7 +279,7 @@ $('weight-date').onchange=e=>syncDay(e.target);
 $('baseline').onchange=renderTrace;
 $('metrics-csv').onclick=exportMetrics;
 function openResearchLink(){
-  view=['#replay','#method','#visits'].includes(location.hash)?location.hash.slice(1):'rank';
+  view=['#replay','#method','#visits','#controls'].includes(location.hash)?location.hash.slice(1):'rank';
   const mode=['#mall','#local','#offices','#csv','#room'].includes(location.hash)?location.hash.slice(1):'gym';
   if(mode!=='room'&&$('ed-stage').open)$('ed-stage').close();
   showDataset(mode);

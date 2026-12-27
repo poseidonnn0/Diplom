@@ -22,9 +22,10 @@
   <div class="panel-head" id="gym-head">
    <div><h2>Посещаемость спортзала</h2><p class="note" id="data-note"></p></div>
    <div class="row"><button id="metrics-csv" class="btn sm"><i data-ico="download"></i>Таблица CSV</button>
-     <a class="btn sm" href="/static/gym.json" download="campus-gym-research.json">Отчёт JSON</a></div>
+     <button id="cx-png" class="btn sm" hidden>Снимок PNG</button>
+     <a id="gym-json" class="btn sm" href="/static/gym.json" download="campus-gym-research.json">Отчёт JSON</a></div>
   </div>
-  <div class="tabs self" id="views"><button data-value="rank">Сравнение моделей</button><button data-value="replay">Разбор по дням</button><button data-value="visits">Выбор времени визита</button><button data-value="method">Проверка метода</button></div>
+  <div class="tabs self" id="views"><button data-value="rank">Сравнение моделей</button><button data-value="controls">Сравнение со средним</button><button data-value="replay">Разбор по дням</button><button data-value="visits">Выбор времени визита</button><button data-value="method">Проверка метода</button></div>
   <div id="gym-filters" class="filters">
     <label>Модель<select id="candidate"></select></label>
     <label>Тестовая неделя<select id="window"></select></label>
@@ -33,6 +34,31 @@
   <div class="grid4 mt" id="research-kpis"></div>
   <div class="notice mt" id="finding"></div>
   <p class="note mt-sm" id="pair-note"></p>
+ </section>
+ <section class="panel" id="controls" hidden>
+   <div class="msg" role="alert" id="gc-error"></div>
+   <div id="gc-screen" aria-live="polite" hidden>
+     <div class="gc-title"><strong>Campus Gym</strong><span id="gc-when"></span></div>
+     <h2 id="gc-result"></h2>
+     <p class="note" id="gc-summary"></p>
+     <div class="table-wrap mt">
+       <table aria-label="Сравнение трёх версий с простыми методами">
+         <thead><tr><th>Метод</th><th>MAE, чел.</th><th>RMSE, чел.</th><th>Смещение</th><th>Покрытие</th><th id="gc-width">Ширина, чел.</th></tr></thead>
+         <tbody id="gc-rows"></tbody>
+       </table>
+     </div>
+     <p id="gc-caption" class="note"></p>
+     <p class="note">Источник — N. Rose, Crowdedness at the Campus Gym (Kaggle, ODbL).</p>
+   </div>
+   <details class="mt">
+     <summary>Что означают методы и как проверить вывод</summary>
+     <p>Сравните 15 минут и 1 час. На коротком сроке сильным ориентиром служит последнее измерение, а за час ситуация в зале может заметно измениться. Небольшая ошибка сама по себе не означает, что свободное место найдётся.</p>
+     <p>Среднее и медиану считаем только по измерениям первых 28 суток каждой серии. Последнее доступное измерение переносим вперёд. Пропуски в целевых значениях исключаем для всех методов.</p>
+     <p>V1 меняет веса пяти прогнозов по прошлым ошибкам. V2 оценивает типичный уровень и учитывает отклонение от него. V3 выбирает правило отдельно для каждого срока по уже завершившимся прогнозам.</p>
+     <p>Восемь недель — повторная проверка на известных данных. Один и тот же факт может проверять несколько выпусков. Кнопка CSV даёт результаты выбранного срока по неделям. Для общего итога усредняйте показатели, присваивая неделям равный вес.</p>
+     <a class="btn sm" href="/static/gym-controls.json" download>Сводка пяти дополнительных методов</a>
+     <a class="btn sm" href="/static/gym.json" download>Исходные результаты V1</a>
+   </details>
  </section>
  <section class="panel" id="rank">
   <div class="panel-head">
@@ -253,6 +279,7 @@
 <script src="/static/js/office-proof.js"></script>
 <script src="/static/js/office-screen.js"></script>
 <script src="/static/js/edinburgh.js"></script>
+<script src="/static/js/gym-controls.js"></script>
 <script src="/static/js/models.js"></script>
 {% if admin %}<script src="/static/js/csv.js"></script>{% endif %}
 {% endblock %}
