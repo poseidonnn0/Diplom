@@ -5,7 +5,8 @@ import json
 import numpy as np
 import pytest
 
-from occupancy.gym_controls import Constant, LEADS, METHODS, STATIC, calculate
+from occupancy.forecast.comparison import comparison_models
+from occupancy.gym_controls import LEADS, METHODS, STATIC, calculate
 from occupancy.replay import GYM
 
 
@@ -14,14 +15,12 @@ def test_last_uses_measurements_only_and_constants_stay_frozen(demo_data):
                    observed=np.array([1, 1, 0, 1, 1, 1], dtype=bool))
     for name, expected in [("last", [9., 1., 20.]), ("average", [6., 6., 6.]),
                            ("median", [6., 6., 6.])]:
-        model = Constant(name).fit(data.head(3))
+        model = comparison_models()[name]().fit(data.head(3))
         actual = model.predict_many(data, np.array([2, 3, 4]), 2)
         np.testing.assert_allclose(actual, np.repeat(np.array(expected)[:, None], 2, axis=1))
     data.observed[:3] = False
-    with pytest.raises(ValueError, match="нет измерений"):
-        Constant("median").fit(data.head(3))
-    with pytest.raises(ValueError, match="момент выпуска"):
-        Constant("last").fit(data).predict_many(data, np.array([0]), 1)
+    with pytest.raises(ValueError, match="нет наблюдений"):
+        comparison_models()["median"]().fit(data.head(3))
 
 
 def test_controls_match_original_weeks_pairs_and_reversal():

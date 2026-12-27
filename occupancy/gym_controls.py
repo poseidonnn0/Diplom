@@ -10,41 +10,12 @@ import numpy as np
 
 from .benchmark import STARTS, WEEK, load_inputs, make_window
 from .forecast.evaluate import backtest
-from .forecast.recent import RecentChoice
-from .forecast.robust import RobustLevel
+from .forecast.comparison import comparison_models
 
 STATIC = Path(__file__).parent / "web" / "static"
 LEADS = (1, 4, 12, 24, 48, 96)
 METHODS = ("average", "median", "last", "robust_level", "recent_choice")
 KEYS = ("mae", "rmse", "bias", "coverage", "pairs")
-
-
-class Constant:
-    """Среднее и медиана измерений обучения либо последнее известное измерение."""
-
-    def __init__(self, name):
-        if name not in ("average", "median", "last"):
-            raise ValueError("Неизвестная база сравнения")
-        self.name = name
-
-    def fit(self, data):
-        values = data.facts(np.arange(len(data)))
-        values = values[np.isfinite(values)]
-        if not len(values):
-            raise ValueError("В обучении нет измерений")
-        self.level = float(np.mean(values) if self.name == "average" else np.median(values))
-        return self
-
-    def predict_many(self, data, origins, horizon):
-        forecast = np.full((len(origins), horizon), self.level)
-        if self.name == "last":
-            grid = np.arange(len(data))
-            raw = data.facts(grid)
-            past = np.maximum.accumulate(np.where(np.isfinite(raw), grid, -1))[origins]
-            if np.any(past < 0):
-                raise ValueError("На момент выпуска нет известного измерения")
-            forecast[:] = raw[past, None]
-        return forecast
 
 
 def metrics(result, reference):
@@ -84,13 +55,14 @@ def calculate(csv: Path, original: Path) -> dict:
         raise ValueError("Изменился протокол Campus Gym")
     inputs = load_inputs(csv)
     windows = []
+    factories = comparison_models()
     for w in baseline["windows"]:
         data = make_window(inputs, w["start"])
         if w["test_start"] != str(data.index[-WEEK].date()) or w["end"] != str(data.index[-1].date()):
             raise ValueError("Границы тестовой недели расходятся с календарём")
         models = {}
-        for model in (Constant("average"), Constant("median"), Constant("last"),
-                      RobustLevel(), RecentChoice()):
+        for name in METHODS:
+            model = factories[name]()
             result = backtest(model, data, 96, WEEK)
             models[model.name] = metrics(result, w)
         windows.append(dict(test_start=w["test_start"], end=w["end"], models=models))
