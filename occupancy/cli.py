@@ -46,7 +46,8 @@ def cmd_serve(args) -> None:
                     with urllib.request.urlopen(url + "/api/health", timeout=1) as response:
                         if response.status == 200 and json.load(response).get("instance") == app.state.instance:
                             fragment = "#local=" + app.state.local_login if app.state.local_login else ""
-                            webbrowser.open(url + ("/office" if args.command == "office" else "") + fragment)
+                            route = "/comparison" if getattr(args, "compare", False) else "/office"
+                            webbrowser.open(url + (route if args.command == "office" else "") + fragment)
                             return
                 except (OSError, ValueError, AttributeError):
                     pass
@@ -255,6 +256,7 @@ def build_parser() -> argparse.ArgumentParser:
     office = sub.add_parser("office", help="открыть эксперимент на одной камере без фонового сбора")
     office.add_argument("--open", action=argparse.BooleanOptionalAction, dest="open_browser", help="открыть браузер")
     office.add_argument("--port", type=int, default=8003)
+    office.add_argument("--compare", action="store_true", help="открыть сравнение моделей и помещений")
     office.set_defaults(func=cmd_office)
 
     sample = sub.add_parser("sample", help="показать детекцию на тестовом видео в отдельной базе")

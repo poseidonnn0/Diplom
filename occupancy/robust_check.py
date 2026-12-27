@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 from hashlib import sha256
 import json
 from pathlib import Path
 import time
+import zlib
 
 import numpy as np
 import pandas as pd
@@ -16,13 +18,15 @@ from .forecast.adaptive import AdaptiveBlend
 from .forecast.dataset import fill_gaps, make_data
 from .forecast.evaluate import HorizonIntervals
 from .forecast.robust import RobustLevel
+from .forecast.recent import RecentChoice, NAMES
 from .transfer_source import (
-    FPS, GRID, LABELS_SHA, LIBRARY, LIBRARY_FILE, LIBRARY_SHA, OFFSETS,
+    FPS, GRID, LABELS_SHA, LARGE, OFFSETS, ROOMS,
     SECONDS, STATION, VIDEO_SHA, WEIGHTS_SHA, check,
 )
 from .visit_check import select_start
 
 REPORT = ROOT / "occupancy/web/static/robust.json"
+DAYS = ROOT / "data/reports/comparison-days.json.gz"
 OFFICE_ID = "39cbbe11654516e9a3592e2897b37fdf0b01ff9ca453e540fa6c0f39bfb54645"
 
 
@@ -59,13 +63,14 @@ def calendar_replay(frame, tz, cut, *, audit=False):
     past = data.head(end)
     origins = np.flatnonzero(cal | control)
     v1 = AdaptiveBlend(96).fit(past)
-    new = RobustLevel(96).fit(past)
+    new = RecentChoice(96).fit(past)
     forecasts = simple(data.y[train], data.y[origins], 96)
     forecasts["adaptive"] = v1.predict_many(data, origins, 96)
-    forecasts["v2"] = new.predict_many(data, origins, 96)
+    forecasts["v2"] = RobustLevel.predict_many(new, data, origins, 96)
+    forecasts["v3"], selected = new.predict_many(data, origins, 96, details=True)
     if audit:
         forecasts["observed"] = v1.predict_many(data, origins, 96, observed_history=True)
-    return data, train, cal, control, origins, frame.truth.to_numpy(), forecasts, new
+    return data, train, cal, control, origins, frame.truth.to_numpy(), forecasts, new, selected
 
 
 def pairs(origins, mask, h):
@@ -86,8 +91,8 @@ def calibrate(matrix, truth, origins, mask):
     return radii, n
 
 
-def evaluate(truth, origins, forecasts, cal, control, days, slots, *, detail="all", horizons=ed.HORIZONS):
-    """Один индекс пар для всех методов. В библиотеке публикуем пример первого дня и суточные ошибки."""
+def evaluate(truth, origins, forecasts, cal, control, days, slots, selected, *, horizons=ed.HORIZONS):
+    """Один индекс пар для всех методов. Разделение на примеры выполняется после расчёта."""
     fitted = {k: calibrate(v, truth, origins, cal) for k, v in forecasts.items()}
     report = {}
     for h in horizons:
@@ -105,16 +110,23 @@ def evaluate(truth, origins, forecasts, cal, control, days, slots, *, detail="al
             stats.update(radius=radius)
             scores[key] = stats
             errors[key] = np.abs(predicted-actual)
+            # Разрез по факту только после прогнозирования, недоступен при реальной выдаче.
+            for name, subset in (("occupied", actual > 0), ("empty", actual == 0)):
+                stats[name] = float(errors[key][subset].mean()) if subset.any() else None
         dates = days[target]
         by_day = []
         for d in np.unique(dates):
             ix = dates == d
             by_day.append(dict(date=str(d), n=int(ix.sum()),
                                mae={k: float(e[ix].mean()) for k, e in errors.items()}))
-        keep = np.arange(len(pos)) if detail == "all" else np.flatnonzero(dates == dates[0])
+        keep = np.arange(len(pos))
         points = [[str(dates[i]), int(slots[target[i]]), float(actual[i]),
                    *[float(forecasts[k][pos[i], h-1]) for k in keys]] for i in keep]
-        report[str(h)] = dict(n=len(target), calibration=int(n[h-1]), scores=scores, by_day=by_day,
+        choices = selected[pos, h-1]
+        report[str(h)] = dict(n=len(target), peak_day=str(dates[np.argmax(actual)]), calibration=int(n[h-1]), scores=scores, by_day=by_day,
+                              active=int((actual > 0).sum()),
+                              choice_count={k: int((choices == i).sum()) for i, k in enumerate(NAMES)},
+                              choices=[NAMES[choices[i]] for i in keep],
                               columns=keys, points=points, example_only=len(keep) < len(pos))
     return report, {k: f[0] for k, f in fitted.items()}
 
@@ -122,7 +134,7 @@ def evaluate(truth, origins, forecasts, cal, control, days, slots, *, detail="al
 def decisions(truth, origins, forecasts, q, control, days, slots, *, seconds=False):
     """Решение фиксируется до просмотра будущего. У вокзала две непересекающиеся проверки."""
     output = []
-    methods = [k for k in ("adaptive", "v2", "last") if k in forecasts]
+    methods = [k for k in ("adaptive", "v2", "v3", "last") if k in forecasts]
     for i, t in enumerate(origins):
         if not control[t] or (seconds and t not in (77, 93)) or (not seconds and slots[t] != 47):
             continue
@@ -144,12 +156,11 @@ def decisions(truth, origins, forecasts, q, control, days, slots, *, seconds=Fal
                                      for k in output[0]["peaks"]})
 
 
-def calendar_summary(data, train, cal, test, origins, truth, forecasts, new, *, library=False):
+def calendar_summary(data, train, cal, test, origins, truth, forecasts, new, selected, *, library=False):
     days = data.index.strftime("%Y-%m-%d").to_numpy()
     scope = (data.slot >= 36) & (data.slot < 84) if library else np.ones(len(truth), dtype=bool)
-    detail = "first" if library else "all"
     scores, q = evaluate(truth, origins, forecasts, cal & scope, test & scope, days,
-                         data.slot, detail=detail)
+                         data.slot, selected)
     result = dict(horizons=scores, model=describe(new, ed.HORIZONS), split=[int(m.sum()) for m in (train, cal, test)],
                   dates=[np.unique(days[m]).tolist() for m in (train, cal, test)],
                   visits=decisions(truth, origins, forecasts, q, test & scope, days, data.slot),
@@ -157,7 +168,7 @@ def calendar_summary(data, train, cal, test, origins, truth, forecasts, new, *, 
                   mean=float(np.nanmean(truth[test & scope])))
     if library:
         result["all_hours"] = evaluate(truth, origins, forecasts, cal, test, days,
-                                       data.slot, detail=detail)[0]
+                                       data.slot, selected)[0]
     return result
 
 
@@ -194,7 +205,7 @@ def office():
     df["block"] = np.select([df.day.isin(ed.TRAIN), df.day.isin(ed.CALIBRATE)], [0, 1], default=2)
     args = calendar_replay(df, ed.ZONE, 117, audit=True)
     result = calendar_summary(*args)
-    result.update(diagnosis=diagnosis(*args[:-1]), input_sha256=OFFICE_ID)
+    result.update(diagnosis=diagnosis(*args[:-2]), input_sha256=OFFICE_ID)
     channels = saved["report"]["channels"]
     result["reference_input"] = channels["truth"]["models"]["adaptive"]["4"]["mae"]
     for key, row in result["horizons"].items():
@@ -206,18 +217,38 @@ def office():
     return result
 
 
-def library(source):
-    check(source["sha256"] == LIBRARY_SHA and source["url"] == LIBRARY_FILE, "Изменился вход ROBOD")
+def split_examples(result, traces):
+    """Для Git сохраняем два явных примера. Полная детализация — только в локальном кэше."""
+    series = {}
+    for scope in ("horizons", "all_hours"):
+        series[scope] = {}
+        for h, r in result[scope].items():
+            series[scope][h] = dict(points=r["points"], choices=r["choices"])
+            dates = (r["points"][0][0], r["peak_day"])
+            selected = [(p, k) for p, k in zip(r["points"], r["choices"]) if p[0] in dates]
+            r.update(points=[p for p, _ in selected], choices=[k for _, k in selected],
+                     example_only=len(selected) < r["n"])
+    details = ed.normalize(series)
+    result["details_sha256"] = digest(details)
+    if traces is not None:
+        traces.update(details)
+
+
+def library(source, room="library", *, traces=None):
+    _, url, _, source_sha, count = ROOMS[room]
+    check(source["sha256"] == source_sha and source["url"] == url, "Изменился вход ROBOD")
     days = sorted(source["days"])
     y = np.array([source["days"][day] for day in days], dtype=float)
-    check(y.shape == (47, 96) and np.isfinite(y).all() and (y >= 0).all() and (y % 1 == 0).all(),
-          "Ожидались 47 суточных рядов ROBOD")
+    check(y.shape == (count, 96) and np.isfinite(y).all() and (y >= 0).all() and (y % 1 == 0).all(),
+          "Неожиданные суточные ряды ROBOD")
+    split = [26, 7, 14] if room == "library" else [15, 7, 7]
     index = pd.DatetimeIndex([t for day in days for t in pd.date_range(day, periods=96, freq="15min")])
-    labels = np.repeat(np.repeat([0, 1, 2], [26, 7, 14]), 96)
+    labels = np.repeat(np.repeat([0, 1, 2], split), 96)
     df = pd.DataFrame({"truth": y.ravel()/3, "input": y.ravel()/3, "block": labels}, index=index)
-    args = calendar_replay(df, "Asia/Singapore", 26*96)
+    args = calendar_replay(df, "Asia/Singapore", split[0]*96)
     result = calendar_summary(*args, library=True)
-    result.update(input_sha256=digest(source), source_sha256=LIBRARY_SHA, peak=float(y.max()/3))
+    result.update(input_sha256=digest(source), source_sha256=source_sha, peak=float(y.max()/3))
+    split_examples(result, traces)
     return result
 
 
@@ -258,8 +289,10 @@ def station(source):
         model = RobustLevel(16).fit_plain(signal[train])
         forecasts[key] = model.predict_plain(signal[origins])
         models[key] = describe(model, horizons)
+    recent = RecentChoice(16).fit_plain(corrected[train])
+    forecasts["v3"], selected = recent.replay_plain(corrected, origins, details=True)
     days = np.full(SECONDS, "MOT20-02")
-    scores, q = evaluate(truth, origins, forecasts, cal, test, days, slots, horizons=horizons)
+    scores, q = evaluate(truth, origins, forecasts, cal, test, days, slots, selected, horizons=horizons)
     measurement = {k: ed.metrics(truth[test], y[test]) for k, y in
                    (("raw", raw), ("tuned", tuned), ("adjusted", corrected),
                     ("constant", np.full(len(truth), truth[train].mean())))}
@@ -271,38 +304,90 @@ def station(source):
 
 
 
-def build(*, station_input, library_input=None):
-    result = dict(version=1, office=office(), station=station(station_input), station_input=station_input)
-    if library_input is not None:
-        result["library"] = library(library_input)
+def station_source(data, size):
+    source = dict(data, image_size=data.get("image_size", 640))
+    check(source["image_size"] == size, "Неверный размер входа YOLO")
+    return source
+
+
+def build(*, small, large, inputs, details=None):
+    small, large = station_source(small, 640), station_source(large, 1280)
+    check(small["truth"] == large["truth"], "Две разные разметки вокзала")
+    result = dict(version=2, office=office(), station=station(small), station1280=station(large),
+                  station_input=small, large_input=large)
+    for key, source in inputs.items():
+        traces = details.setdefault(key, {}) if details is not None else None
+        result[key] = library(source, key, traces=traces)
     return ed.normalize(result)
+
+
+def write_days(details):
+    payload = gzip.compress(ed.encoded(details).encode("utf8"), compresslevel=6, mtime=0)
+    check(len(payload) < 500000, "Превышен лимит кэша по дням")
+    DAYS.parent.mkdir(parents=True, exist_ok=True)
+    temp = DAYS.with_suffix(".part")
+    temp.write_bytes(payload)
+    temp.replace(DAYS)
+
+
+def display_report():
+    """Если дополнительных чисел нет или версия другая, останутся подписанные примеры."""
+    result = read(REPORT)
+    if not DAYS.is_file():
+        return result
+    try:
+        with gzip.open(DAYS, "rb") as f:
+            raw = f.read(4_000_001)
+        if len(raw) > 4_000_000:
+            return result
+        details = json.loads(raw)
+        for key in ROOMS:
+            if isinstance(details, dict) and key in details and digest(details[key]) == result[key]["details_sha256"]:
+                for scope, values in details[key].items():
+                    for h, rows in values.items():
+                        result[key][scope][h].update(rows, example_only=False)
+    except (OSError, EOFError, ValueError, RecursionError, zlib.error):
+        pass
+    return result
 
 
 def verify():
     start = time.monotonic()
     expected = read(REPORT)
-    current = build(station_input=read(STATION) if STATION.is_file() else expected["station_input"],
-                    library_input=read(LIBRARY) if LIBRARY.is_file() else None)
+    inputs = {name: read(path) for name, (path, *_) in ROOMS.items() if path.is_file()}
+    current = build(small=read(STATION) if STATION.is_file() else expected["station_input"],
+                    large=read(LARGE) if LARGE.is_file() else expected["large_input"], inputs=inputs)
     rooms = {k: digest(current[k]) == digest(expected[k]) if k in current else None
-             for k in ("office", "station", "library")}
+             for k in ("office", "station", "station1280", *ROOMS)}
     return dict(rooms=rooms, seconds=round(time.monotonic()-start, 2))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", type=Path, help="Пересчитать все три отчёта из локальных сумм")
+    parser.add_argument("--out", type=Path, help="Пересчитать все отчёты из локальных сумм")
+    parser.add_argument("--days", action="store_true", help="Заменить локальную детализацию ROBOD без видео")
     args = parser.parse_args()
-    if args.out:
-        data = build(station_input=read(STATION), library_input=read(LIBRARY))
-        args.out.write_text(ed.encoded(data)+"\n", encoding="utf8", newline="\n")
-        print(args.out, args.out.stat().st_size, "байт")
+    if args.out or args.days:
+        saved = read(REPORT) if REPORT.is_file() else {}
+        details = {}
+        data = build(small=read(STATION) if STATION.is_file() else saved["station_input"],
+                     large=read(LARGE) if LARGE.is_file() else saved["large_input"],
+                     inputs={name: read(path) for name, (path, *_) in ROOMS.items()}, details=details)
+        if args.out:
+            args.out.write_text(ed.encoded(data)+"\n", encoding="utf8", newline="\n")
+            print(args.out, args.out.stat().st_size, "байт")
+        if args.days:
+            if not args.out and any(saved[k]["details_sha256"] != data[k]["details_sha256"] for k in ROOMS):
+                raise SystemExit("Результат отличается от отчёта. Сверьте версии окружения и суммы.")
+            write_days(details)
+            print(DAYS.name, DAYS.stat().st_size, "байт")
     else:
         result = verify()
         print(json.dumps(result, ensure_ascii=False))
         if False in result["rooms"].values():
             raise SystemExit("Есть расхождения с отчётом")
         if None in result["rooms"].values():
-            print("Библиотека пропущена. Для повтора нужны локальные суммы ROBOD.")
+            print("Пропущены помещения ROBOD без локальных сумм. См. docs/ROBUST.md.")
 
 
 if __name__ == "__main__":

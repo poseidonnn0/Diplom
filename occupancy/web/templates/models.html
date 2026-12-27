@@ -4,7 +4,8 @@
 {% block content %}
 <header class="head">
  <div><h1>Проверка точности</h1><p>Как хорошо система считает людей и предсказывает загрузку</p></div>
- <a href="/guide#research" class="btn"><i data-ico="book"></i>Как читать результаты</a>
+ <div class="row"><a class="btn primary" href="/comparison"><i data-ico="spark"></i>Сравнить версии</a>
+ <a href="/guide#research" class="btn"><i data-ico="book"></i>Как читать результаты</a></div>
 </header>
 <div id="datasets" class="tabs mb">
  <button data-value="gym">Прогноз Campus Gym</button>
@@ -198,7 +199,7 @@
    <div class="filters mt">
     <label>Зона<select id="csv-zone"></select></label>
     <label>Данные по дату включительно<input id="csv-end" type="date"></label>
-    <label>Модели<select id="csv-method"><option value="quick">4 быстрых</option><option value="standard">7 с адаптацией</option></select></label>
+    <label>Модели<select id="csv-method"><option value="quick">4 быстрых</option><option value="compare">V1, V2, V3 и три простых</option><option value="standard">7 с адаптацией</option></select></label>
    </div>
    <button class="btn primary mt" id="csv-run">Обучить и получить прогноз</button>
   </div>
@@ -236,7 +237,7 @@
     <p class="note mt-sm">Нужно минимум 10 суток истории. Краткие тесты источников и повторы ролика для полноценного прогноза не подходят. Результаты Campus Gym хранятся отдельно.</p>
     {% if admin %}
     <div class="row mt align-end">
-      <label class="grow">Набор методов<select id="train-kind"><option value="quick">Четыре быстрых модели</option><option value="standard">С бустингом и адаптацией</option><option value="all">С нейросетями — дольше</option></select></label>
+      <label class="grow">Набор методов<select id="train-kind"><option value="quick">Четыре быстрых модели</option><option value="compare">V1, V2, V3 и три простых</option><option value="standard">С бустингом и адаптацией</option><option value="all">С нейросетями — дольше</option></select></label>
       <button class="btn primary" id="train">Сравнить и применить</button>
     </div>
     <p class="note mt-sm">Для зон выбирается одна модель по минимальной средней ошибке недели выбора. Новый результат заменит активную модель этого запуска.</p>

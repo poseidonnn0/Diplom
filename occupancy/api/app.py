@@ -10,7 +10,7 @@ import threading
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -53,12 +53,18 @@ class SourceIn(BaseModel):
     url: Optional[str] = None
 
 
+class StationSampleIn(BaseModel):
+    second: Literal[77, 92, 109]
+    size: Literal[640, 1280]
+
+
 class OfficeSampleIn(BaseModel):
     day: int = Field(ge=10, le=12)
     slot: int = Field(ge=0, le=95)
 
 
 class TrainIn(BaseModel):
+    compare: bool = False
     include_neural: bool = False
     quick: bool = False
 
@@ -216,6 +222,16 @@ def create_app(settings: Optional[Settings] = None, background: bool = True) -> 
     def office_page(request: Request):
         return page(request, "office", can_finish=app.state.finish_show is not None)
 
+    @app.get("/comparison", response_class=HTMLResponse)
+    def comparison_page(request: Request):
+        return page(request, "comparison", can_finish=app.state.finish_show is not None)
+
+    @app.get("/api/experiment/comparison")
+    def comparison_report():
+        from ..robust_check import display_report
+
+        return JSONResponse(display_report(), headers={"Cache-Control": "no-store"})
+
     @app.get("/api/experiment/office")
     def office_report():
         # Один и тот же числовой отчёт во всех режимах, без обращения к камере и рабочей БД.
@@ -362,7 +378,7 @@ def create_app(settings: Optional[Settings] = None, background: bool = True) -> 
 
     @app.post("/api/admin/experiment/csv", dependencies=[Depends(require_admin)])
     async def api_custom_data(request: Request, inspect: bool = True, zone: int = Query(0, ge=0, le=49),
-                              end: Optional[date] = None, quick: bool = True):
+                              end: Optional[date] = None, quick: bool = True, compare: bool = False):
         from ..csv_experiment import LIMIT, calculate, inspect_csv
 
         if request.headers.get("content-type", "").split(";")[0] != "text/csv":
@@ -379,7 +395,7 @@ def create_app(settings: Optional[Settings] = None, background: bool = True) -> 
             try:
                 if inspect:
                     return inspect_csv(payload, settings.timezone)
-                return calculate(payload, settings.timezone, zone, end, quick)
+                return calculate(payload, settings.timezone, zone, end, quick, compare)
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
             finally:
@@ -424,6 +440,35 @@ def create_app(settings: Optional[Settings] = None, background: bool = True) -> 
             return verify()
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
+        finally:
+            research_lock.release()
+
+    @app.post("/api/admin/experiment/station/frames", dependencies=[Depends(require_admin)])
+    def api_station_frames(body: StationSampleIn):
+        from ..station_preview import inspect
+
+        if not research_lock.acquire(blocking=False):
+            raise HTTPException(409, "Дождитесь завершения предыдущей проверки")
+        try:
+            result = inspect(body.second, body.size)
+            return JSONResponse(result, headers={"Cache-Control": "no-store, private"})
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except (ImportError, OSError) as exc:
+            raise HTTPException(503, "Проверьте установку видеомодуля и доступ к архиву") from exc
+        finally:
+            research_lock.release()
+
+    @app.post("/api/admin/experiment/comparison", dependencies=[Depends(require_admin)])
+    def api_comparison_replay():
+        from ..robust_check import verify
+
+        if not research_lock.acquire(blocking=False):
+            raise HTTPException(409, "Дождитесь завершения предыдущего расчёта")
+        try:
+            return verify()
+        except (ValueError, KeyError, OSError) as exc:
+            raise HTTPException(422, "Проверьте локальные суммы и версию отчёта") from exc
         finally:
             research_lock.release()
 
@@ -717,7 +762,8 @@ def create_app(settings: Optional[Settings] = None, background: bool = True) -> 
                     training["message"] = message
 
                 result = service.train(settings, include_neural=body.include_neural,
-                                       only=service.QUICK_MODELS if body.quick else None, report=progress)
+                                       only=service.QUICK_MODELS if body.quick and not body.compare else None,
+                                       report=progress, compare=body.compare)
                 service.refresh_forecasts(settings)
                 training.update({"state": "done", "message": f"Выбрана по MAE на валидации: {service.model_titles()[result['best']]}"})
             except Exception as exc:

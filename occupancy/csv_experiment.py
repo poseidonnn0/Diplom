@@ -125,13 +125,16 @@ def build_series(df, zone, end, integer_minutes=False):
     return data, block, shares, str(names[zone]), source
 
 
-def calculate(blob: bytes, timezone: str, zone: int = 0, end: date | None = None, quick: bool = True):
+def calculate(blob: bytes, timezone: str, zone: int = 0, end: date | None = None, quick: bool = True,
+              compare: bool = False):
     df, tz, digest = parse_rows(blob, timezone)
     data, block, shares, name, sources = build_series(df, zone, end, digest == GYM_DIGEST)
     stats = {}
     best = None
-    for key, factory in candidates(include_neural=False).items():
-        if quick and key not in QUICK_MODELS:
+    from .forecast.comparison import comparison_models
+    registry = comparison_models() if compare else candidates(include_neural=False)
+    for key, factory in registry.items():
+        if not compare and quick and key not in QUICK_MODELS:
             continue
         model = factory()
         test = backtest(model, data, horizon=SPD, test_steps=block)

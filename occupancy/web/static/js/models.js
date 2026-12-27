@@ -253,7 +253,7 @@ if($('train'))$('train').onclick=async()=>{
   $('train').disabled=true;
   const kind=$('train-kind').value;
   try{
-    await api('/api/admin/train',{method:'POST',body:{quick:kind==='quick',include_neural:kind==='all'}});
+    await api('/api/admin/train',{method:'POST',body:{quick:kind==='quick',include_neural:kind==='all',compare:kind==='compare'}});
     await loadLocal();
   }catch(e){setMessage($('train-msg'),e.message,'error');$('train').disabled=false;}
 };

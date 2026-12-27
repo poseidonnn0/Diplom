@@ -32,6 +32,7 @@
         {{ link('/history', 'history', 'История', 'history') }}
         {{ link('/models', 'models', 'Эксперимент', 'chart') }}
         {{ link('/office', 'office', 'Один офис', 'scan') }}
+        {{ link('/comparison', 'comparison', 'Сравнение', 'spark') }}
         <span class="nav-head">Управление</span>
         {{ link('/admin', 'admin', 'Камера и зоны', 'camera') }}
         {{ link('/admin/tests', 'trials', 'Сбор данных', 'signal') }}
@@ -39,7 +40,12 @@
       <div class="rail-foot">
         {% if active != 'login' %}<button class="nav-link" type="button" id="snapshot-open" aria-haspopup="dialog" title="Снимок страницы, Alt+Shift+S"><i data-ico="camera"></i>Снимок экрана</button>{% endif %}
         {{ link('/guide', 'guide', 'Как пользоваться', 'book') }}
-        {% if active == 'office' %}
+        {% if active == 'comparison' %}
+        <div class="rail-info">
+          <div class="row"><i data-ico="calendar"></i><strong>Архивные данные</strong></div>
+          <p>5 помещений из 3 наборов</p>
+        </div>
+        {% elif active == 'office' %}
         <div class="rail-info">
           <div class="row"><i data-ico="calendar"></i><strong>Архив офиса</strong></div>
           <p>Эдинбург, 2016 год</p>
@@ -71,6 +77,7 @@
       <div class="tabs" id="snapshot-view">
         <button type="button" data-value="visible">Текущий экран</button>
         <button type="button" data-value="full">Вся страница</button>
+        {% if active == 'comparison' %}<button type="button" data-value="panel">Только результат</button>{% endif %}
       </div>
       <label class="check"><input type="checkbox" id="snapshot-menu" checked>С меню</label>
     </div>

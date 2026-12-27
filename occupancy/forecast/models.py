@@ -420,7 +420,12 @@ def model_titles() -> Dict[str, str]:
     from .advanced import CalendarBoost, ContextBoost, PatchTransformer, Sarima, TemporalConv
     from .adaptive import AdaptiveBlend, ScaledProfile
 
-    classes: List[type] = [SeasonalNaive, WeeklyProfile, GradientBoosting, HorizonBlend, RecurrentNetwork,
+    from .comparison import TrainingMean, TrainingMedian, Persistence
+    from .robust import RobustLevel
+    from .recent import RecentChoice
+
+    classes: List[type] = [TrainingMean, TrainingMedian, Persistence, RobustLevel, RecentChoice,
+                           SeasonalNaive, WeeklyProfile, GradientBoosting, HorizonBlend, RecurrentNetwork,
                            LSTMNetwork, Sarima, TemporalConv, PatchTransformer, CalendarBoost, ContextBoost,
                            ScaledProfile, AdaptiveBlend]
     return {cls.name: cls.title for cls in classes}

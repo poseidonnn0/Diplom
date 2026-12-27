@@ -1,5 +1,9 @@
 'use strict';
 
+if($('csv-method') && new URLSearchParams(location.search).get('compare')==='1'){
+  $('csv-method').value='compare';
+}
+
 function clearPrediction(){
   Chart.getChart('csv-plot')?.destroy();
   $('csv-result').hidden=true;
@@ -53,6 +57,7 @@ async function sendHistory(inspect){
   if(!inspect){
     params.set('zone',$('csv-zone').value);
     params.set('quick',$('csv-method').value==='quick');
+    params.set('compare',$('csv-method').value==='compare');
     if($('csv-end').value)params.set('end',$('csv-end').value);
   }
   const controls=['csv-file','csv-zone','csv-end','csv-run','csv-clear','csv-method'];

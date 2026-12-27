@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Сравнение моделей{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/comparison.css">{% endblock %}
+{% block content %}
+<header class="head cx-head">
+  <div><h1>Сравнение моделей</h1><p>Какая ошибка у прогноза и когда лучше прийти</p></div>
+  <div class="row">
+    <button class="btn" id="cx-link"><i data-ico="link"></i>Ссылка</button>
+    <button class="btn" id="cx-csv"><i data-ico="download"></i>CSV</button>
+    <button class="btn primary" id="cx-png"><i data-ico="camera"></i>Снимок</button>
+  </div>
+</header>
+<div class="msg" id="cx-message" role="status">Читаю локальные результаты…</div>
+<div id="cx" hidden>
+  <nav id="cx-rooms" aria-label="Объект проверки">
+    <button data-value="office">Офис</button>
+    <button data-value="library">Библиотека</button>
+    <button data-value="room1">Аудитория 1</button>
+    <button data-value="room2">Аудитория 2</button>
+    <button data-value="station">Вокзал</button>
+    <button data-value="summary"><i data-ico="grid"></i>Сводка</button>
+  </nav>
+  <div class="cx-tools">
+    <div id="cx-view" class="tabs" role="group" aria-label="Что показать">
+      <button data-value="scores">Точность</button>
+      <button data-value="diagnosis">Почему V1 уступила</button>
+      <button data-value="detector">Подсчёт людей</button>
+      {% if admin %}<button data-value="sample">Кадры</button>{% endif %}
+      <button data-value="trace">Прогноз и факт</button>
+      <button data-value="visits">Время визита</button>
+    </div>
+    <div class="cx-picks">
+      <label id="cx-truth-label">Целевой интервал<select id="cx-truth"><option value="mae">Все пары</option><option value="occupied">Есть люди</option><option value="empty">Пусто</option></select></label>
+      <label id="cx-span-label">Время<select id="cx-span"><option value="day">09:00–21:00</option><option value="all">Все часы</option></select></label>
+      <label id="cx-size-label">Вход YOLO<select id="cx-size"><option value="640">640 пикс.</option><option value="1280">1280 пикс.</option></select></label>
+      <label id="cx-h-label">Прогноз на<select id="cx-h"></select></label>
+    </div>
+  </div>
+  <section class="panel cx-main" data-snapshot-panel aria-labelledby="cx-title">
+    <div class="cx-title-row">
+      <div><h2 id="cx-title"></h2><p class="note" id="cx-subtitle"></p></div>
+      <span id="cx-badge"></span>
+    </div>
+    <div id="cx-body"></div>
+  </section>
+  <div id="cx-extra"></div>
+  <div class="cx-foot">
+    <details id="cx-protocol" class="panel">
+      <summary>Откуда данные и как проверяли</summary>
+      <div id="cx-source"></div>
+    </details>
+    <div class="row">
+      <a class="btn" id="cx-custom" href="/models?compare=1#csv">Свой CSV<i data-ico="arrow"></i></a>
+      {% if admin %}<button class="btn" id="cx-check"><i data-ico="refresh"></i>Повторить расчёт</button>{% endif %}
+      {% if admin and can_finish %}<button class="btn" id="cx-stop"><i data-ico="stop"></i>Остановить сервер</button>{% endif %}
+    </div>
+  </div>
+  <p id="cx-verified" role="status" hidden></p>
+</div>
+{% if admin and can_finish %}
+<dialog id="cx-confirm" aria-labelledby="cx-confirm-title">
+ <h2 id="cx-confirm-title">Завершить показ?</h2>
+ <p>Все вкладки на этом порту потеряют соединение. Архив сравнения и снимки сохранятся. Временные данные показа будут очищены.</p>
+ <div class="row">
+   <button type="button" id="cx-cancel" class="btn" autofocus>Вернуться</button>
+   <button type="button" id="cx-end" class="btn primary">Остановить сервер</button>
+ </div>
+</dialog>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="/static/js/comparison.js"></script>{% endblock %}

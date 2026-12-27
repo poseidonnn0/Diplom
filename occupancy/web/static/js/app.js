@@ -5,6 +5,7 @@ const STEP = Number(document.documentElement.dataset.step);
 const TZ = document.documentElement.dataset.tz;
 const ink = '#26375f', accent = '#594de0', jade = '#098777', gray = '#7b859e';
 const paths = {
+  link:'M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7 M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7',
   grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   history:'M3 12a9 9 0 1 1 3 6.7M3 5v7h6M12 7v5l3 2',
   chart:'M3 3v18h18M7 16v-4m5 4V7m5 9v-6',

@@ -94,7 +94,12 @@
     const body=document.createElement('body');
     body.append(clone(rail),clone(document.getElementById('main')));
     const area=Math.max(document.documentElement.scrollHeight,height);
-    return {body,width,height,area,fixed,scroll:window.scrollY,side:bounds.width,top:bounds.height};
+    const target=document.querySelector('[data-snapshot-panel]')?.getBoundingClientRect();
+    const panel=target?.width&&target.height ? {
+      x:Math.floor(target.left),y:Math.floor(target.top+scrollY),
+      w:Math.ceil(target.right)-Math.floor(target.left),h:Math.ceil(target.bottom+scrollY)-Math.floor(target.top+scrollY)
+    }:null;
+    return {body,width,height,area,fixed,scroll:window.scrollY,side:bounds.width,top:bounds.height,panel};
   }
   function clearImage(){
     if(objectUrl)URL.revokeObjectURL(objectUrl);
@@ -107,11 +112,13 @@
     clearImage();
     status.textContent='Готовлю снимок…';
     try{
-      const s=original,full=mode==='full',withMenu=item('menu').checked;
+      const s=original,cut=mode==='panel'?s.panel:null;
+      const full=mode==='full'||!!cut,withMenu=!cut&&item('menu').checked;
+      item('menu').closest('label').hidden=!!cut;
       const body=s.body.cloneNode(true);
-      const dx=withMenu||!s.fixed?0:Math.round(s.side);
-      const dy=withMenu||s.fixed?0:Math.max(0,Math.round(s.top-(full?0:s.scroll)));
-      const height=full?s.area:s.height,w=s.width-dx,h=height-dy;
+      const dx=cut?cut.x:withMenu||!s.fixed?0:Math.round(s.side);
+      const dy=cut?cut.y:withMenu||s.fixed?0:Math.max(0,Math.round(s.top-(full?0:s.scroll)));
+      const height=full?s.area:s.height,w=cut?cut.w:s.width-dx,h=cut?cut.h:height-dy;
       const zoom=Math.min(2,Math.sqrt(15000000/(w*h)),9950/h,8000/w);
       if(zoom<.5)throw new Error('too long');
       const rail=body.querySelector('#rail'),main=body.querySelector('main');
@@ -149,7 +156,7 @@
         'Браузер не смог создать снимок. В Windows можно выбрать область клавишами Win+Shift+S.';
     }
   }
-  async function open(){
+  async function open(panel=false){
     if(document.querySelector('dialog[open]'))return;
     const menu=document.getElementById('rail');
     if(menu.classList.contains('open'))menu.querySelector('.menu')?.click();
@@ -157,9 +164,14 @@
     await tick();
     try{original=take();}
     catch{toast('Не удалось считать изображение из текущей вкладки. Попробуйте Win+Shift+S.');return;}
-    mode='visible';toggleGroup(item('view'),mode);dialog.showModal();paint();
+    const select=item('view').querySelector('[data-value="panel"]');
+    if(select)select.hidden=!original.panel;
+    mode=panel===true&&original.panel?'panel':'visible';
+    toggleGroup(item('view'),mode);dialog.showModal();paint();
   }
-  item('open').onclick=open;
+  item('open').onclick=()=>open();
+  const panelButton=document.getElementById('cx-png');
+  if(panelButton)panelButton.onclick=()=>open(true);
   item('exit').onclick=()=>dialog.close();
   item('menu').onchange=paint;
   bindGroup('snapshot-view',mode,value=>{mode=value;paint();});
@@ -168,8 +180,10 @@
     if(!result)return;
     const url=new URL(location.href);
     const page=url.pathname.split('/').filter(Boolean).join('-')||'overview';
-    const section=url.pathname==='/office'?url.searchParams.get('step'):url.pathname==='/models'?url.hash.slice(1):'';
-    const part=section&&/^[a-z]{1,16}$/.test(section)?'-'+section:'';
+    const section=url.pathname==='/comparison'?
+      ['room','view','h','span','size','truth','second'].map(k=>url.searchParams.get(k)).filter(Boolean).join('-'):
+      url.pathname==='/office'?url.searchParams.get('step'):url.pathname==='/models'?url.hash.slice(1):'';
+    const part=section&&/^[a-z0-9-]{1,60}$/.test(section)?'-'+section:'';
     download(result,'prostor-'+page+part+'-'+mode+'.png','image/png');dialog.close();
   };
   document.addEventListener('keydown',e=>{

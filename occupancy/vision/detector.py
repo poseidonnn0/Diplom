@@ -10,7 +10,8 @@ PERSON_CLASS = 0  # номер класса «человек» в наборе C
 
 
 class PersonDetector:
-    def __init__(self, weights: str = "yolov8n.pt", confidence: float = 0.5, device: Optional[str] = None):
+    def __init__(self, weights: str = "yolov8n.pt", confidence: float = 0.5, device: Optional[str] = None,
+                 *, image_size: Optional[int] = None):
         if not Path(weights).is_file():
             raise ValueError("Для видео нужен локальный файл весов YOLO. Инструкция в README.md")
         try:
@@ -22,11 +23,12 @@ class PersonDetector:
         self.model = YOLO(str(Path(weights).resolve()))
         self.confidence = confidence
         self.device = device
+        self.options = {"imgsz": image_size} if image_size is not None else {}
 
     def detect(self, frame) -> List[Detection]:
         """Найти людей на кадре (массив BGR, как отдаёт OpenCV)."""
         result = self.model.predict(
-            frame, classes=[PERSON_CLASS], conf=self.confidence, device=self.device, verbose=False
+            frame, classes=[PERSON_CLASS], conf=self.confidence, device=self.device, verbose=False, **self.options
         )[0]
         if result.boxes is None or len(result.boxes) == 0:
             return []

@@ -74,11 +74,14 @@ def train(
     include_neural: bool = True,
     only: Optional[List[str]] = None,
     report: Callable[[str], None] = log.info,
+    compare: bool = False,
 ) -> dict:
     """Сравнить модели на бэктесте, выбрать лучшую по MAE, обучить её на всех данных и сохранить."""
     settings = settings or get_settings()
     horizon, spd = settings.horizon_steps, settings.steps_per_day
-    registry = candidates(horizon, include_neural)
+    from .comparison import comparison_models
+
+    registry = comparison_models(horizon) if compare else candidates(horizon, include_neural)
     if only:
         registry = {name: factory for name, factory in registry.items() if name in only}
     if not registry:
