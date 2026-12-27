@@ -57,7 +57,7 @@ class AdaptiveBlend(Forecaster):
         self.last_timestamp = data.index[-1] if data.index is not None else None
         return self
 
-    def predict_many(self, data, origins, horizon):
+    def predict_many(self, data, origins, horizon, *, observed_history=False):
         origins = np.asarray(origins)
         hour = max(1, data.spd // 24)
         first = self.last_train
@@ -67,6 +67,9 @@ class AdaptiveBlend(Forecaster):
         first = max(first, 2 * data.spd + 1, int(origins.min()) - 3 * data.spd)
         history = np.arange(first, int(origins.max()), dtype=int)
         history = history[(data.slot[history] + 1) % hour == 0]
+        # Отдельная проверка V1 на разреженных рядах. Архивный режим оставлен для сравнения.
+        if observed_history and data.observed is not None:
+            history = history[data.observed[history]]
         all_issues = np.union1d(history, origins)
         values = np.stack([model.predict_many(data, all_issues, horizon) for model in self.models], axis=-1)
         return combine_history(data, origins, horizon, history, all_issues, values)[0]
