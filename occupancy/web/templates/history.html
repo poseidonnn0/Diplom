@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}История{% endblock %}
+{% block styles %}
+<style>
+.history-keys{gap:16px;flex-wrap:wrap;margin-bottom:12px}
+.history-keys button{display:inline-flex;align-items:center;gap:7px;color:var(--ink);font-weight:600}
+.history-keys i{width:11px;height:11px;border-radius:4px}
+.history-keys button[aria-pressed=false]{text-decoration:line-through;color:var(--muted)}
+#hist-plot{height:305px}
+#audit-table{max-height:430px}
+@media(max-width:600px){ #period label{flex:1 1 43%}#hist-plot{height:235px}}
+</style>
+{% endblock %}
+{% block content %}
+<header class="head"><div><h1>История</h1><p>{{ 'Демо с условными показаниями за 45 дней' if workspace=='demo' else 'Обработка локального ролика — только этот запуск' if workspace=='sample' else 'Рабочая история зон' }} — {{ tz }}</p></div>
+<a class="btn" href="/models"><i data-ico="chart"></i>Эксперимент</a></header>
+<div id="tabs" class="tabs mb"><button data-value="history">Посещаемость</button><button data-value="audit">Прогноз и факт</button></div>
+<div class="msg" id="history-error" role="alert"></div>
+<div id="observations" class="stack">
+  <form class="panel spread" id="period">
+    <div class="row align-end">
+      <label>Начало<input required id="start" type="date"></label>
+      <label>Конец<input required id="end" type="date"></label>
+      <button class="btn primary" type="submit">Показать</button>
+    </div>
+    <div class="seg" id="days"><button type="button" data-value="1">Сегодня</button><button type="button" data-value="7">7 дней</button><button type="button" data-value="30">30 дней</button></div>
+  </form>
+  <section class="panel">
+    <div class="panel-head"><div><h2>Сколько людей было в зонах</h2><p class="note" id="history-info"></p></div>
+      <button class="btn sm" id="history-save"><i data-ico="download"></i>График PNG</button></div>
+    <div class="row history-keys" id="legend"></div>
+    <div id="hist-plot" class="chart"><canvas id="history-canvas" aria-label="История посещаемости по зонам"></canvas></div>
+    <div class="empty" id="hist-empty" hidden>За эти даты замеров нет. Проверьте другой период или источник.</div>
+    <p class="note" id="history-readout">Выберите точку на графике для сравнения зон.</p>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><div><h2>Нагрузка по зонам</h2><p class="note">Значения рассчитаны по исходным замерам. Число людей в момент пика может превышать среднее на графике.</p></div></div>
+    <div class="table-wrap">
+      <table><thead><tr><th>Зона</th><th>Среднее, чел.</th><th>Пик, чел.</th><th>Время пика</th><th>Высокая загрузка <button class="tip" aria-label="Высокая загрузка" data-help="Доля замеров, когда было занято хотя бы 85 % мест. Пропуски исключены. Это не доля посетителей.">?</button></th></tr></thead><tbody id="stats"></tbody></table>
+    </div>
+    <div class="notice mt" id="hist-conclusion"></div>
+    <div class="spread mt">
+      <label>Шаг выгрузки<select id="export-step"><option value="1">Исходные замеры</option><option value="15">15 минут</option><option value="60">1 час</option></select></label>
+      <div class="row"><a class="btn" id="csv"><i data-ico="download"></i>CSV</a><a class="btn" id="xlsx"><i data-ico="download"></i>Excel</a></div>
+    </div><p class="note" id="export-hint"></p>
+  </section>
+</div>
+<div id="review" class="stack" hidden>
+  <div class="panel">
+    <div class="panel-head">
+      <div><h2>Как сбылся прогноз</h2><p class="note">Учитываем выпуски, созданные до начала интервала. Пропущенные измерения не считаются нулями.</p></div>
+    </div>
+    <div class="row align-end">
+      <label class="grow">Зона<select id="audit-zone"></select></label>
+      <label>Горизонт<select id="audit-h"></select></label>
+      <label>Период<select id="audit-days"><option value="1">Сутки</option><option value="7" selected>7 дней</option><option value="30">30 дней</option></select></label>
+      <button class="btn" id="audit-update"><i data-ico="refresh"></i>Обновить</button>
+    </div>
+    <p id="audit-help" class="note mt"></p>
+  </div>
+  <section id="audit-empty" class="panel" hidden>
+    <h2>Пока нечего сравнивать</h2>
+    <p class="mt-sm">Приложение хранит выпущенные прогнозы и ждёт окончания интервалов. Прогнозы задним числом здесь не создаются.</p>
+    <p class="note mt-sm" id="audit-why"></p>
+    <a class="btn primary mt" href="/models#replay">Посмотреть готовую проверку на Campus Gym <i data-ico="arrow"></i></a>
+  </section>
+  <section id="audit-data" class="panel" hidden>
+    <div class="grid4" id="audit-metrics"></div>
+    <div class="spread mt">
+      <div class="legend"><span><i style="--swatch:#098777"></i>Факт</span><span><i style="--swatch:#594de0"></i>Прогноз</span><span><i class="band"></i>Диапазон</span></div>
+      <button class="btn sm" id="audit-export"><i data-ico="download"></i>Пары CSV</button>
+    </div>
+    <div class="chart mt"><canvas id="audit-canvas" aria-label="Сверка с прошлыми выпусками"></canvas></div>
+    <div class="table-wrap mt" id="audit-table">
+      <table><thead><tr><th>Интервал с</th><th>Выпущен</th><th>Прогноз</th><th>Факт</th><th>Разность</th><th>Диапазон</th><th>Попадание</th></tr></thead><tbody id="pairs"></tbody></table>
+    </div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/vendor/chart.umd.js"></script>
+<script src="/static/js/plots.js"></script>
+<script src="/static/js/history.js"></script>
+{% endblock %}

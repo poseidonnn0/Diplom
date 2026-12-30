@@ -1,0 +1,5 @@
+# Видеоаналитика и нейросетевые модели прогноза. Подходит для работы на CPU.
+-r requirements.txt
+torch>=2.2
+ultralytics>=8.3
+opencv-python>=4.9

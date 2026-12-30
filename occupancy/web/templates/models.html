@@ -1,0 +1,285 @@
+{% extends "base.html" %}
+{% block title %}Эксперимент{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/css/research.css"><link rel="stylesheet" href="/static/css/edinburgh.css">{% endblock %}
+{% block content %}
+<header class="head">
+ <div><h1>Проверка точности</h1><p>Как хорошо система считает людей и предсказывает загрузку</p></div>
+ <div class="row"><a class="btn primary" href="/comparison"><i data-ico="spark"></i>Сравнить версии</a>
+ <a href="/guide#research" class="btn"><i data-ico="book"></i>Как читать результаты</a></div>
+</header>
+<div id="datasets" class="tabs mb">
+ <button data-value="gym">Прогноз Campus Gym</button>
+ <button data-value="room">Один офис</button>
+ <button data-value="offices">Офисы AAU</button>
+ <button data-value="mall">Детектор Mall</button>
+ <button data-value="csv">Свой CSV</button>
+ <button data-value="local">{{ 'Модели демо' if workspace=='demo' else 'Модели зон' }}</button>
+</div>
+<div class="msg" id="model-error" role="alert"></div>
+<div id="room" hidden>{% include "edinburgh.html" %}</div>
+<div id="gym" class="stack" hidden>
+ <section class="panel">
+  <div class="panel-head" id="gym-head">
+   <div><h2>Посещаемость спортзала</h2><p class="note" id="data-note"></p></div>
+   <div class="row"><button id="metrics-csv" class="btn sm"><i data-ico="download"></i>Таблица CSV</button>
+     <button id="cx-png" class="btn sm" hidden>Снимок PNG</button>
+     <a id="gym-json" class="btn sm" href="/static/gym.json" download="campus-gym-research.json">Отчёт JSON</a></div>
+  </div>
+  <div class="tabs self" id="views"><button data-value="rank">Сравнение моделей</button><button data-value="controls">Сравнение со средним</button><button data-value="replay">Разбор по дням</button><button data-value="visits">Выбор времени визита</button><button data-value="method">Проверка метода</button></div>
+  <div id="gym-filters" class="filters">
+    <label>Модель<select id="candidate"></select></label>
+    <label>Тестовая неделя<select id="window"></select></label>
+    <label id="gym-horizon">Горизонт<select id="horizon"><option value="">До суток включительно</option><option value="1">15 минут</option><option value="4">1 час</option><option value="12">3 часа</option><option value="24">6 часов</option><option value="48">12 часов</option><option value="96">24 часа</option></select></label>
+  </div>
+  <div class="grid4 mt" id="research-kpis"></div>
+  <div class="notice mt" id="finding"></div>
+  <p class="note mt-sm" id="pair-note"></p>
+ </section>
+ <section class="panel" id="controls" hidden>
+   <div class="msg" role="alert" id="gc-error"></div>
+   <div id="gc-screen" aria-live="polite" hidden>
+     <div class="gc-title"><strong>Campus Gym</strong><span id="gc-when"></span></div>
+     <h2 id="gc-result"></h2>
+     <p class="note" id="gc-summary"></p>
+     <div class="table-wrap mt">
+       <table aria-label="Сравнение трёх версий с простыми методами">
+         <thead><tr><th>Метод</th><th>MAE, чел.</th><th>RMSE, чел.</th><th>Смещение</th><th>Покрытие</th><th id="gc-width">Ширина, чел.</th></tr></thead>
+         <tbody id="gc-rows"></tbody>
+       </table>
+     </div>
+     <p id="gc-caption" class="note"></p>
+     <p class="note">Источник — N. Rose, Crowdedness at the Campus Gym (Kaggle, ODbL).</p>
+   </div>
+   <details class="mt">
+     <summary>Что означают методы и как проверить вывод</summary>
+     <p>Сравните 15 минут и 1 час. На коротком сроке сильным ориентиром служит последнее измерение, а за час ситуация в зале может заметно измениться. Небольшая ошибка сама по себе не означает, что свободное место найдётся.</p>
+     <p>Среднее и медиану считаем только по измерениям первых 28 суток каждой серии. Последнее доступное измерение переносим вперёд. Пропуски в целевых значениях исключаем для всех методов.</p>
+     <p>V1 меняет веса пяти прогнозов по прошлым ошибкам. V2 оценивает типичный уровень и учитывает отклонение от него. V3 выбирает правило отдельно для каждого срока по уже завершившимся прогнозам.</p>
+     <p>Восемь недель — повторная проверка на известных данных. Один и тот же факт может проверять несколько выпусков. Кнопка CSV даёт результаты выбранного срока по неделям. Для общего итога усредняйте показатели, присваивая неделям равный вес.</p>
+     <a class="btn sm" href="/static/gym-controls.json" download>Сводка пяти дополнительных методов</a>
+     <a class="btn sm" href="/static/gym.json" download>Исходные результаты V1</a>
+   </details>
+ </section>
+ <section class="panel" id="rank">
+  <div class="panel-head">
+   <div><h2>Где ошибка меньше</h2><p class="note">Нажмите на модель, чтобы изменить выбор. Более короткая полоса означает меньшую ошибку.</p></div>
+   <label>Сортировка<select id="sort"><option value="mae">По MAE теста</option><option value="rmse">По RMSE теста</option><option value="selection_mae">По ошибке выбора</option><option value="coverage">Ближе к 80 %</option></select></label>
+  </div>
+  <div id="ranking" class="table-wrap">
+   <table><thead><tr><th>Метод</th>
+    <th>Выбор <button class="tip" aria-label="Ошибка выбора" data-help="MAE на отдельной неделе сразу после обучения. Система выбирает один метод на все горизонты по минимуму этой величины. Изменение фильтра горизонта не меняет сделанный раньше выбор.">?</button></th>
+    <th>MAE теста</th><th>RMSE <button class="tip" aria-label="Среднеквадратичная ошибка" data-help="Корень из среднего квадрата ошибки в людях. Одиночные крупные промахи сильнее влияют на RMSE, чем на MAE. Меньше — лучше.">?</button></th>
+    <th>Смещение <button class="tip" aria-label="Систематическая ошибка" data-help="Средняя разность прогноза и факта. Плюс означает завышение, минус — занижение. Близость к нулю не исключает крупных ошибок в обе стороны.">?</button></th>
+    <th>Покрытие</th></tr></thead><tbody id="runs"></tbody>
+   </table>
+  </div>
+  <div id="automatic" class="notice mt"></div>
+  <div class="mt grid2" id="peak"></div>
+ </section>
+ <section class="panel" id="replay" hidden>
+  <div class="panel-head">
+    <div><h2>Сутки глазами модели</h2><p class="note">Прогноз выдан в 00:00 по времени зала. На графике все 96 шагов выбранных суток.</p></div>
+    <div class="row"><button id="trace-csv" class="btn sm">Точки CSV</button><button id="trace-png" class="btn sm"><i data-ico="download"></i>График PNG</button></div>
+  </div>
+  <div class="row align-end">
+    <label class="grow">День примера<select id="example"></select></label>
+    <label class="grow">Для сравнения<select id="baseline"></select></label>
+  </div>
+  <div class="legend mt" id="trace-keys">
+    <button data-lines="2" aria-pressed="true"><i style="--swatch:#098777"></i>Факт</button>
+    <button data-lines="3" aria-pressed="true"><i style="--swatch:#594de0"></i><span id="model-legend"></span></button>
+    <button data-lines="0,1" aria-pressed="true"><i class="band"></i>Диапазон 80 %</button>
+    <button data-lines="4" aria-pressed="true"><i class="dash" style="--swatch:#c48032"></i><span id="base-legend"></span></button>
+  </div>
+  <div class="chart mt"><canvas id="trace" aria-label="Факт и прогноз на тестовые сутки"></canvas></div>
+  <label class="mt-sm"><span id="trace-point"></span><input id="trace-time" aria-label="Момент тестового дня" type="range" min="0" max="95" step="1"></label>
+  <div class="notice mt" id="trace-summary"></div>
+  <p class="note mt-sm">Пропуски на зелёной линии означают отсутствие измерений. Для сравнения моделей взяты все выпуски за неделю, включая дневные и вечерние.</p>
+ </section>
+ <section class="panel" id="visits" hidden>
+  <div class="panel-head">
+   <div><h2>Сколько людей встретит посетитель</h2><p class="note">В полночь выбираем время. По факту проверяем наибольшую загрузку за 15 минут в течение визита.</p></div>
+   <button class="btn sm" id="visits-csv"><i data-ico="download"></i>Дни CSV</button>
+  </div>
+  <div class="filters">
+   <label>Когда можно прийти<select id="visits-hours"><option value="8-22">Весь день, 08–22</option><option value="8-12">Утро, 08–12</option><option value="12-17">День, 12–17</option><option value="17-22">Вечер — 17–22</option></select></label>
+   <label>Как выбирать<select id="visits-criterion"><option value="true">По верхней границе</option><option value="false">По прогнозу</option></select></label>
+   <label>Длительность<select id="visits-minutes"><option value="30">30 минут</option><option value="60" selected>1 час</option><option value="90">1 ч 30 мин</option><option value="120">2 часа</option></select></label>
+  </div>
+  <div class="msg" role="status" id="visits-msg"></div>
+  <div id="visits-result" hidden>
+   <div class="grid4 mt" id="visits-kpis"></div>
+   <div class="notice mt" id="visits-finding"></div>
+   <div class="table-wrap mt"><table><thead><tr><th>Как выбрано время</th><th>Средний пик</th><th>Сверх минимума <button class="tip" aria-label="Отклонение от лучшего варианта" data-help="Для каждого дня известен наименьший фактический пик среди доступных окон. Вычитаем его из пика в выбранное время и усредняем по дням. Меньше — лучше.">?</button></th><th>Лучшее окно, дней</th></tr></thead><tbody id="visits-table"></tbody></table></div>
+   <details class="mt"><summary>Показать выбор по дням</summary>
+    <div class="table-wrap mt"><table><thead><tr><th>Дата</th><th>Совет модели</th><th>Пик</th><th>Как неделю назад</th><th>Пик</th><th>Лучшее по факту</th><th>Пик</th></tr></thead><tbody id="visits-days"></tbody></table></div>
+   </details>
+   <p class="note mt" id="visits-note"></p>
+   <p class="note mt-sm">Часы заданы для эксперимента. В наборе нет вместимости и точного расписания закрытий. Это проверка выбора более тихого времени. Наличие свободных мест и открытие зала предстоит проверить отдельно.</p>
+  </div>
+ </section>
+ <section id="method" class="stack" hidden>
+  <div class="panel">
+   <div class="panel-head"><div><h2>Повторить расчёт на этом компьютере</h2><p class="note">Адаптивная комбинация, один период, исходный CSV из Campus Gym</p></div></div>
+   {% if admin %}
+   <div class="row align-end">
+    <label class="grow">Тестовая неделя<select id="check-period"></select></label>
+    <label class="grow">Способ<select id="check-mode"><option value="true">Заново обучить в памяти</option><option value="false">Использовать снимок, если доступен</option></select></label>
+    <button class="btn primary" id="check-run">Запустить проверку</button>
+   </div>
+   <div id="check-result" class="msg mt-sm" role="status"></div>
+   <p class="note mt-sm">Проверяем MAE, RMSE, смещение, покрытие, 672 точки графика и ширину диапазона. При отсутствии проверенного снимка модель обучится заново. Измерения зон и отчёты не изменятся.</p>
+   {% else %}<a class="btn" href="/admin">Войти для повторного расчёта</a>{% endif %}
+  </div>
+  <div class="panel">
+   <div class="panel-head"><div><h2>Как меняется вклад пяти моделей</h2><p class="note">Адаптивная комбинация использует только ошибки, для которых к моменту выпуска уже есть измерения.</p></div>
+     <label>Выпуск в 00:00<select id="weight-date"></select></label>
+   </div>
+   <div id="weights"></div>
+   <div class="notice mt" id="weight-explanation"></div>
+  </div>
+  <div class="panel">
+   <div class="panel-head"><div><h2>Какая часть метода помогает</h2><p class="note" id="ablation-info"></p></div><button id="ablation-export" class="btn sm"><i data-ico="download"></i>CSV</button></div>
+   <div class="table-wrap"><table><thead><tr><th>Вариант</th><th>Ошибка MAE</th><th>RMSE</th><th>Покрытие</th><th>Ширина, чел.</th></tr></thead><tbody id="ablation"></tbody></table></div>
+   <div id="ablation-conclusion" class="notice mt"></div>
+  </div>
+ </section>
+ <details class="panel" id="protocol"><summary>Условия эксперимента, источники и ограничения</summary>
+  <div id="split-line"></div>
+  <p>Одна строка исходного файла содержит число людей в зале в момент наблюдения. Берём медиану внутри минуты, затем среднее за 15 минут. При пропуске вход восстанавливается по прошлым значениям. Если нет целевого факта, пара не участвует в метриках.</p>
+  <p>Прогноз строится каждый час сразу на 24 часа. Внутри тестовой недели помещаются 145 выпусков. Один фактический интервал может участвовать в нескольких парах на разных горизонтах. Поэтому пары зависимы.</p>
+  <p>У бустинга с календарём известны флаги праздника, начала и хода семестра из исходного набора. В варианте с погодой добавлена последняя известная температура. Расписания отдельных занятий в наборе нет.</p>
+  <p>Интервал строится по 80-процентной эмпирической границе абсолютных ошибок для каждого горизонта на неделе калибровки. Нижняя граница ограничена нулём. При изменении спроса доля попаданий меняется.</p>
+  <p>Результаты относятся к одному залу. Работа на другой площадке требует отдельной проверки. Последние три периода уже рассматривались при разработке. Это ретроспективное сравнение.</p>
+  <p>Источник данных — <a href="https://www.kaggle.com/datasets/nsrose7224/crowdedness-at-the-campus-gym" target="_blank" rel="noopener">Crowdedness at the Campus Gym — nsrose7224</a>. Агрегированные данные доступны по <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>. Часовой пояс America/Los_Angeles.</p>
+  <p class="note" id="hash"></p>
+ </details>
+</div>
+<div class="stack" id="offices" hidden>
+ <section class="panel">
+  <div class="panel-head">
+   <div><h2>Перенос метода на шесть офисов</h2><p class="note" id="office-intro"></p></div>
+   <div class="row"><button class="btn sm" id="office-csv"><i data-ico="download"></i>Таблица CSV</button><a href="/static/offices.json" download="aau-offices.json" class="btn sm">Отчёт JSON</a></div>
+  </div>
+  <div class="filters">
+   <label>Какие часы включить<select id="office-scope"><option value="day">Будни, 08–18</option><option value="all">Круглосуточно</option></select></label>
+   <label>Помещение<select id="office-room"></select></label>
+   <label>Метод<select id="office-model"></select></label>
+  </div>
+  <div id="office-kpis" class="grid4 mt"></div>
+  <div id="office-finding" class="notice mt"></div>
+  <p class="note mt-sm" id="office-size"></p>
+ </section>
+ <section class="panel">
+  <div class="panel-head"><div><h2>Насколько надёжен диапазон</h2>
+    <p class="note">Цель — 80 % попаданий. Один и тот же точечный прогноз, два способа учесть ошибки.</p></div>
+    <button class="btn sm" id="office-bands-csv"><i data-ico="download"></i>Диапазоны CSV</button></div>
+  <div class="table-wrap"><table><thead><tr><th>Расчёт границ</th><th>Покрытие</th><th>Ширина, чел.</th><th>Интервальная оценка <button class="tip" aria-label="Как учтена ширина" data-help="Ширина диапазона плюс десятикратная величина выхода факта за ближайшую границу. Меньше — лучше. Коэффициент 10 соответствует целевому покрытию 80 %.">?</button></th></tr></thead><tbody id="office-bands"></tbody></table></div>
+  <div class="notice mt" id="office-change"></div>
+  <p class="note mt-sm">Дополнительный анализ после обнаружения дневных промахов. Второй вариант считает ошибки отдельно для будней с 08:00 до 18:00 и для остальных часов. Если на неделе калибровки есть меньше 10 фактов для группы и горизонта, используется общий диапазон. Независимая проверка на новых датах ещё нужна.</p>
+ </section>
+ <section class="panel">
+  <h2>Почему малой ошибки недостаточно</h2>
+  <p class="note mt-sm">Почти пустой офис легко принять за пустой всегда. Проверяем и величину ошибки, и способность замечать присутствие людей.</p>
+  <div class="table-wrap mt"><table><thead><tr><th>Метод</th><th>MAE</th><th>RMSE</th><th>Присутствие <button class="tip" aria-label="Сколько присутствий замечено" data-help="Из пар с фактом от 0,5 человека берём долю случаев, когда прогноз также достиг 0,5. Для пустой комнаты этот показатель без наблюдаемых присутствий не определён.">?</button></th><th>Ложная тревога <button class="tip" aria-label="Ложная тревога" data-help="Среди пар с фактом ниже 0,5 человека берём долю случаев с прогнозом от 0,5 человека. Чем меньше, тем лучше.">?</button></th><th>Покрытие</th></tr></thead><tbody id="office-table"></tbody></table></div>
+  <p class="note mt" id="office-note"></p>
+  <details class="mt"><summary>Как подготовлены данные</summary>
+   <p>Дата и время приведены к Europe/Copenhagen. Для среднего за 15 минут нужны минимум два пятиминутных измерения. 12 строк без времени исключены. Пропуск не считается пустым помещением.</p>
+   <p>Для каждого понедельника проверяем следующие 49 дней без смены часового пояса. Требуем хотя бы 60 % наблюдений на каждом из четырёх этапов и в дневные часы теста. Эти ограничения учитывают доступность фактов. В соседних расчётах обучение частично совпадает, тестовые недели разные.</p>
+   <p>Для каждой комнаты заново обучаем пять методов на 28 днях. Затем неделя для накопления ошибок, неделя калибровки и неделя теста. Уровень 0,5 выбран для сравнения присутствия на усреднённых данных. Для каждой метрики усредняем только определённые значения с равным весом комнаты и недели.</p>
+   <p>Источник — <a href="https://doi.org/10.5281/zenodo.10673763">Melgaard и соавт., AAU, Zenodo</a> &nbsp; / &nbsp; <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. В <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC11000166/">описании измерений</a> указано, что число людей рассчитано по камерам методом YOLOv5s. Возможны ошибки детектора.</p>
+  </details>
+ </section>
+</div>
+<div class="stack" id="mall" hidden>
+ <section class="panel">
+  <div class="panel-head"><div><h2>Подсчёт людей в торговом центре</h2><p class="note" id="vision-note"></p></div>
+    <button id="mall-csv" class="btn sm"><i data-ico="download"></i>Таблица CSV</button>
+  </div>
+  <div class="grid4" id="vision-kpi"></div>
+  <div class="notice mt" id="vision-finding"></div>
+ </section>
+ <section class="panel">
+  <h2>Подсчёты и разметка</h2><p class="note mt-sm">Каждая точка — среднее число людей по 100 последовательным кадрам контрольной части.</p>
+  <div class="row mt"><label>Режим<select id="vision-select"></select></label><div class="legend"><span><i style="--swatch:#098777"></i>Ручная разметка</span><span><i style="--swatch:#594de0"></i>Расчёт</span></div></div>
+  <div class="chart mt"><canvas id="detection-chart" aria-label="Контроль подсчёта по группам кадров"></canvas></div>
+  <div class="table-wrap mt"><table><thead><tr><th>Метод</th><th>MAE</th><th>Смещение</th><th>RMSE</th><th>Промах до 2 чел.</th></tr></thead><tbody id="vision-table"></tbody></table></div>
+  <p class="note mt" id="vision-detail"></p>
+  <p class="note mt-sm">Источник — <a href="https://personal.ie.cuhk.edu.hk/~ccloy/downloads_mall_dataset.html">Mall Dataset</a>, исследовательское использование. Chen, Loy, Gong и Xiang, BMVC 2012. Это отдельная камера и самостоятельная проверка распознавания. Кадры в отчёте не хранятся.</p>
+ </section>
+</div>
+<div class="stack" id="csv" hidden>
+ <section class="panel">
+  <div class="panel-head">
+   <div><h2>Прогноз из своей истории</h2><p class="note">Каждый запуск обрабатывает одну зону в памяти. Рабочая база и активная модель остаются без изменений.</p></div>
+   <a class="btn sm" href="/history">Взять CSV из истории <i data-ico="arrow"></i></a>
+  </div>
+  {% if admin %}
+  <div class="row align-end">
+    <label class="grow">Файл с числом людей по времени<input type="file" id="csv-file" accept=".csv,text/csv"></label>
+    <button class="btn" id="csv-clear" disabled>Очистить</button>
+  </div>
+  <p class="note mt-sm">Выбранный файл попадёт только на этот сервер. Подойдут 28–49 суток показаний одной зоны или более длинная история. UTF-8, до 8 МБ и 150 000 строк.</p>
+  <div id="csv-setup" hidden>
+   <p id="csv-info" class="notice mt"></p>
+   <div class="filters mt">
+    <label>Зона<select id="csv-zone"></select></label>
+    <label>Данные по дату включительно<input id="csv-end" type="date"></label>
+    <label>Модели<select id="csv-method"><option value="quick">4 быстрых</option><option value="compare">V1, V2, V3 и три простых</option><option value="standard">7 с адаптацией</option></select></label>
+   </div>
+   <button class="btn primary mt" id="csv-run">Обучить и получить прогноз</button>
+  </div>
+  <div class="msg mt" id="csv-msg" role="status"></div>
+  {% else %}<a class="btn" href="/admin">Войти в админку для расчёта</a>{% endif %}
+  <details class="mt"><summary>Как подготовить файл</summary>
+   <p>Нужны время и количество находящихся в зоне людей. Одна строка соответствует замеру, а не входу или выходу. Подходят названия «Время», «Людей», «Зона» из выгрузки «История», а также <code>ts</code>, <code>count</code> и при необходимости <code>zone</code>. Разделитель — запятая или точка с запятой.</p>
+   <p><code>ts,count,zone<br>2026-02-01 09:00:00,7,Зал<br>2026-02-01 09:15:00,9,Зал</code></p>
+   <p>Выберите в истории шаг 1 или 15 минут. Пустое поле означает пропуск. Для расчёта нужны наблюдения хотя бы в 60 % интервалов каждого этапа и последних суток. Используются последние полные 24-часовые отрезки до конца указанной даты, не более 49 суток. Периоды с переводом часов здесь не поддерживаются.</p>
+   <p>Дата без смещения трактуется как местное время сервера ({{ tz }}). Для исходного файла Campus Gym часовой пояс задаётся автоматически. Чтобы повторить декабрьский расчёт, выберите 25.12.2016 и семь моделей.</p>
+  </details>
+ </section>
+ {% if admin %}
+ <section class="panel" hidden id="csv-result">
+   <div class="panel-head"><div><h2 id="csv-title"></h2><p class="note" id="csv-origin"></p></div>
+    <div class="row"><button id="csv-forecast" class="btn sm">Прогноз CSV</button><button id="csv-json" class="btn sm">Отчёт JSON</button></div>
+   </div>
+   <div class="grid4" id="csv-kpis"></div>
+   <p class="notice mt" id="csv-finding"></p>
+   <div class="chart mt"><canvas id="csv-plot" aria-label="Прогноз на следующие 24 часа"></canvas></div>
+   <div class="spread mt-sm"><div class="legend"><span><i style="--swatch:#594de0"></i>Прогноз</span><span><i class="band"></i>Диапазон 80 %</span></div><button class="btn text" id="csv-png">Сохранить PNG</button></div>
+   <div class="table-wrap mt"><table><thead><tr><th>Метод</th><th>MAE выбора</th><th>MAE теста</th><th>RMSE</th><th>Покрытие</th></tr></thead><tbody id="csv-table"></tbody></table></div>
+   <p class="note mt" id="csv-protocol"></p>
+   <p class="note mt-sm">Прогноз начинается со следующего интервала после последнего замера файла. Если история архивная, прогноз относится к соответствующей дате в прошлом. Закрытие или перезагрузка страницы сбрасывает результат.</p>
+ </section>
+ {% endif %}
+</div>
+<div class="stack" id="local" hidden>
+  <section class="panel"><div class="panel-head"><div><h2 id="local-title">Локальный прогноз</h2><p class="note" id="local-note"></p></div><a class="btn" href="/history#audit">Проверить выпуски <i data-ico="arrow"></i></a></div>
+   <div id="local-info" class="notice"></div>
+   <div class="table-wrap mt" id="local-table"><table><thead><tr><th>Модель</th><th>Выбор</th><th>MAE теста</th><th>RMSE</th><th>Покрытие</th></tr></thead><tbody id="local-runs"></tbody></table></div>
+  </section>
+  <section class="panel">
+    <h2>Обучить на данных зон</h2>
+    <p class="note mt-sm">Нужно минимум 10 суток истории. Краткие тесты источников и повторы ролика для полноценного прогноза не подходят. Результаты Campus Gym хранятся отдельно.</p>
+    {% if admin %}
+    <div class="row mt align-end">
+      <label class="grow">Набор методов<select id="train-kind"><option value="quick">Четыре быстрых модели</option><option value="compare">V1, V2, V3 и три простых</option><option value="standard">С бустингом и адаптацией</option><option value="all">С нейросетями — дольше</option></select></label>
+      <button class="btn primary" id="train">Сравнить и применить</button>
+    </div>
+    <p class="note mt-sm">Для зон выбирается одна модель по минимальной средней ошибке недели выбора. Новый результат заменит активную модель этого запуска.</p>
+    {% else %}<a class="btn mt" href="/admin">Войти в админку</a>{% endif %}
+    <div class="msg mt" id="train-msg" role="status"></div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/vendor/chart.umd.js"></script>
+<script src="/static/js/plots.js"></script>
+<script src="/static/js/checks.js"></script>
+<script src="/static/js/office-proof.js"></script>
+<script src="/static/js/office-screen.js"></script>
+<script src="/static/js/edinburgh.js"></script>
+<script src="/static/js/gym-controls.js"></script>
+<script src="/static/js/models.js"></script>
+{% if admin %}<script src="/static/js/csv.js"></script>{% endif %}
+{% endblock %}

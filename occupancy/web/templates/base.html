@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru" data-workspace="{{ workspace }}" data-tz="{{ tz }}" data-step="{{ freq }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#161b36">
+  <meta name="referrer" content="no-referrer">
+  <title>{% block title %}Обзор{% endblock %} — Простор — Загруженность помещений</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235346d8'/%3E%3Cpath d='M7 25V8L24 6V25M13 25V14L19 13V25' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/css/app.css">
+  {% block styles %}{% endblock %}
+</head>
+<body>
+  <a class="skip" href="#main">К содержанию</a>
+  <aside class="rail" id="rail">
+    <div class="brand-row">
+      <a href="/" class="brand">
+        <svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true">
+          <rect width="40" height="40" rx="12" fill="#8278ff"/>
+          <path d="M9 31V11L30 8V31M16 31V18L23 17V31" stroke="#fff" stroke-width="3.6" fill="none" stroke-linejoin="round"/>
+        </svg>Простор
+      </a>
+      <button class="menu icon-button" data-ico="menu" aria-label="Разделы" aria-controls="rail-inner" aria-expanded="false"></button>
+    </div>
+    {% macro link(path, key, label, icon) -%}
+    <a class="nav-link" href="{{ path }}" {% if active==key or (active=='login' and key=='admin') %}aria-current="page"{% endif %}><i data-ico="{{ icon }}"></i>{{ label }}</a>
+    {%- endmacro %}
+    <div id="rail-inner">
+      <nav aria-label="Разделы">
+        <span class="nav-head">Пространство</span>
+        {{ link('/', 'dashboard', 'Обзор', 'grid') }}
+        {{ link('/history', 'history', 'История', 'history') }}
+        {{ link('/models', 'models', 'Эксперимент', 'chart') }}
+        {{ link('/office', 'office', 'Один офис', 'scan') }}
+        {{ link('/comparison', 'comparison', 'Сравнение', 'spark') }}
+        <span class="nav-head">Управление</span>
+        {{ link('/admin', 'admin', 'Камера и зоны', 'camera') }}
+        {{ link('/admin/tests', 'trials', 'Сбор данных', 'signal') }}
+      </nav>
+      <div class="rail-foot">
+        {% if active != 'login' %}<button class="nav-link" type="button" id="snapshot-open" aria-haspopup="dialog" title="Снимок страницы, Alt+Shift+S"><i data-ico="camera"></i>Снимок экрана</button>{% endif %}
+        {{ link('/guide', 'guide', 'Как пользоваться', 'book') }}
+        {% if active == 'comparison' %}
+        <div class="rail-info">
+          <div class="row"><i data-ico="calendar"></i><strong>Архивные данные</strong></div>
+          <p>5 помещений из 3 наборов</p>
+        </div>
+        {% elif active == 'office' %}
+        <div class="rail-info">
+          <div class="row"><i data-ico="calendar"></i><strong>Архив офиса</strong></div>
+          <p>Эдинбург, 2016 год</p>
+        </div>
+        {% else %}
+        <div class="rail-info">
+          <div class="row"><i data-ico="{{ 'box' if workspace=='demo' else 'camera' }}"></i><strong>{{ "Демо" if workspace=="demo" else "Тестовый ролик" if workspace=="sample" else "Рабочая база" }}</strong></div>
+          <p>{{ "Имитация в памяти" if workspace=="demo" else "Данные в памяти" if workspace=="sample" else "Локальный режим" }}</p>
+        </div>
+        {% endif %}
+        {% if admin %}<form method="post" action="/admin/logout"><button class="nav-link" type="submit"><i data-ico="logout"></i>Выйти из админки</button></form>{% endif %}
+      </div>
+    </div>
+  </aside>
+  <main id="main">
+    <div class="wrap">{% block content %}{% endblock %}</div>
+  </main>
+  <div id="toast" role="status" hidden></div>
+  <dialog id="explain"><button class="icon-button close" data-ico="close" aria-label="Закрыть"></button><h2></h2><p></p><button class="btn primary" type="button">Понятно</button></dialog>
+  {% if active != 'login' %}
+  <dialog id="snapshot" aria-labelledby="snapshot-title">
+    <div class="panel-head">
+      <div><h2 id="snapshot-title">Снимок приложения</h2>
+        <p class="note">В кадр входит только страница «Простора». Проверьте изображение перед сохранением.</p>
+      </div>
+      <button type="button" class="icon-button" id="snapshot-exit" data-ico="close" aria-label="Закрыть"></button>
+    </div>
+    <div class="row">
+      <div class="tabs" id="snapshot-view">
+        <button type="button" data-value="visible">Текущий экран</button>
+        <button type="button" data-value="full">Вся страница</button>
+        {% if active in ('comparison', 'models') %}<button type="button" data-value="panel" hidden>Только результат</button>{% endif %}
+      </div>
+      <label class="check"><input type="checkbox" id="snapshot-menu" checked>С меню</label>
+    </div>
+    <div class="snapshot-paper"><img hidden id="snapshot-image" alt="Предпросмотр снимка экрана"></div>
+    <div class="panel-head">
+      <span id="snapshot-status" role="status"></span>
+      <button class="btn primary" type="button" id="snapshot-save" disabled><i data-ico="download"></i>Сохранить PNG</button>
+    </div>
+  </dialog>
+  {% endif %}
+  <script src="/static/js/app.js"></script>
+  {% if active != 'login' %}<script src="/static/js/snapshot.js"></script>{% endif %}
+  {% block scripts %}{% endblock %}
+</body>
+</html>
